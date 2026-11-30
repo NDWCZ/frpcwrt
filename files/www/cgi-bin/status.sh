@@ -156,20 +156,6 @@ add_client() {
   entry="{\"name\":\"$name_j\",\"ip\":\"$2\",\"mac\":\"$3\",\"kind\":\"$4\",\"port\":\"$port_j\",\"band\":\"$band_j\"}"
   if [ -z "$clients" ]; then clients="$entry"; else clients="$clients,$entry"; fi
 }
-# OUI 厂商识别：$1=mac -> stdout(厂商名)；只匹配真实 OUI（本地管理位=0 的随机 MAC 不猜）。
-# 主机名优先，OUI 仅在 DHCP 租约没名字时兜底；查不到仍回退 IP。
-oui_lookup() {  # $1=mac -> stdout(厂商名 或 空)
-  case "$1" in
-    2c:33:7a:*|3c:22:fb:*|a4:83:e7:*|f0:18:98:*|00:1b:63:*|00:1d:4f:*|\
-    00:23:12:*|00:25:00:*|00:26:08:*|28:e0:2c:*|8c:fa:ca:*|d0:03:4b:*|18:af:61:*|\
-    5c:f9:dd:*|70:cd:60:*|b8:27:eb:*) printf 'Apple' ;;
-    d8:3a:dd:*|6c:72:e7:*|e4:57:60:*|80:e6:50:*|a4:d1:8c:*|c8:2a:14:*) printf 'Samsung' ;;
-    64:09:80:*|d0:5c:f5:*|f8:a9:1d:*|6c:2f:49:*|3c:cd:36:*) printf 'HUAWEI' ;;
-    a4:cf:12:*|bc:46:ff:*|78:11:dc:*) printf 'Xiaomi' ;;
-    00:1a:4b:*|00:24:8c:*|10:60:4b:*) printf 'HONOR' ;;
-    *) : ;;
-  esac
-}
 lease_lookup() {  # $1=mac -> _lip / _lname
   # 局部变量必须全部避开调用方的 _ip/_mac：busybox sh 无 local，
   # 同名会直接覆盖有线循环正在用的 _ip，导致「有 MAC/端口、IP 和名字却为空」的幽灵条目
@@ -264,7 +250,6 @@ while IFS='|' read -r mac ssid wband; do
   [ -n "$ip" ] || { arp_lookup "$mac"; ip=$_aip; }
   [ -n "$ip" ] || ip='—'
   name=$_lname
-  [ -n "$name" ] || name=$(oui_lookup "$mac")   # 无主机名时用 OUI 厂商兜底
   [ -n "$name" ] || name="$ip"
   add_client "$name" "$ip" "$mac" wifi "$ssid" "$wband"
   seen="$seen$mac "
@@ -285,7 +270,6 @@ while read _ip _kw _mac _rest; do
   case "$seen" in *" $_mac "*) continue ;; esac
   lease_lookup "$_mac"
   name=$_lname
-  [ -n "$name" ] || name=$(oui_lookup "$_mac")   # 无主机名时用 OUI 厂商兜底
   [ -n "$name" ] || name="$_ip"
   port=$(port_lookup "$_mac")
   # 必须在交换机 ARL 表查到物理 LAN 口才算有线在线：
