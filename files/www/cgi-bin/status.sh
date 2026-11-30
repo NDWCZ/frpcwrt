@@ -1,6 +1,6 @@
 #!/bin/sh
 # 公开只读状态接口：快/慢双模式
-#   默认（快）：/proc 直读 + WAN 地址 + 速率 —— 2 秒轮询，约 50ms
+#   默认（快）：/proc 直读 + WAN 地址 + 速率 —— 1 秒轮询，约 50ms
 #   m=slow（慢）：无线客户端/交换机口映射/frpc/DHCP/SSID —— 30 秒轮询，约 400ms
 # 慢模式的三座大山（实测）：iw 扫描 ~180ms、swconfig ARL 表 ~100ms、pidof ~120ms，
 # 都是驱动级查询 shell 砍不动，所以拆到低频轮询里摊薄。
@@ -274,7 +274,7 @@ while read _ip _kw _mac _rest; do
   port=$(port_lookup "$_mac")
   # 必须在交换机 ARL 表查到物理 LAN 口才算有线在线：
   # Wi-Fi 设备断开/待机后 ARP 会残留，若不做 ARL 校验会误标成 LAN。
-  # ARL 偶发读不到由上面的 60 秒缓存 + mkdir 锁兜底，不会闪消失。
+  # ARL 每次慢路径实时读（30s），拔线后下一次慢轮询即消失。
   [ -n "$port" ] || continue
   add_client "$name" "$_ip" "$_mac" wired "$port" '—'
   seen="$seen$_mac "
