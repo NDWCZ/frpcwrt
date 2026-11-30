@@ -10,7 +10,7 @@
 - 2.4GHz：MT7620 内建（mt76）；5GHz：MT7612E PCIe（kmod-mt76x2）
 - 1 个 USB 2.0 口，百兆 2 LAN + 1 WAN
 - OpenWrt 21.02 官方 profile `lenovo_newifi-y1`（DTS `mt7620a_lenovo_newifi-y1.dts`），
-  Image size 16064k，**不需要像 K2 那样注入设备树**
+  Image size 16064k
 
 ## 传到自己的仓库
 
@@ -37,8 +37,8 @@ files/etc/uci-defaults/99-newifi-*   LAN/WiFi/SSH 首次启动配置
 
 ## 默认配置
 
-- LAN IP：`192.168.9.250/24`（与 K2 同网段），DNS/DHCP 池 9-99
-- 主机名：`NodeOS-Y1`（与 K2 的 NodeOS-K2 区分）
+- LAN IP：`192.168.9.250/24`，DNS/DHCP 池 9-99
+- 主机名：`NodeOS-Y1`
 - Web 管理密码 / root 密码：均为 `admin`（首次登录后请改掉）
 - SSH 默认关闭，需要时在面板「系统设置 → SSH 管理」开启
 - 双频 WiFi 首次启动自动开启（按 band 字段找接口，不依赖 radio 编号），

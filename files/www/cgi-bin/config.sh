@@ -147,7 +147,7 @@ EOLOG
         ;;
       system)
         hn=$(uci -q get system.@system[0].hostname); hn=${hn:-NodeOS-Y1}
-        fw=$(cat /etc/k2-version 2>/dev/null); fw=${fw:-newifi-y1}
+        fw=$(cat /etc/y1-version 2>/dev/null); fw=${fw:-Y1_v22.4}
         kernel=$(uname -r)
         send_json "{\"ok\":true,\"hostname\":\"$(json_escape "$hn")\",\"fw\":\"$(json_escape "$fw")\",\"kernel\":\"$(json_escape "$kernel")\"}"
         ;;

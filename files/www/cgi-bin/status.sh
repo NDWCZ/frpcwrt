@@ -204,16 +204,16 @@ EOPL4
 clients=''; seen=' '; wifi_clients=0
 
 # newifi Y1 交换机 ARL 表 -> 物理 LAN 口。
-# 设备只有 2 个物理 LAN 口（DTS portmap "llllw"：port 0-3 逻辑 LAN、port 4 WAN）。
-# 映射暂用 LAN(p+1)（port 0=LAN1、port 1=LAN2），丝印若反向请以实测为准。
+# 2026-11-30 实测：丝印与交换机编号反向——插物理 LAN1 时 ARL 报 port 1，
+# 插 LAN2 时报 port 0。故映射 LAN(2-p)：port 0=LAN2、port 1=LAN1。
 # port 4=WAN 口、port 6=CPU（无线侧），都排除。
-# 只保留本次 ARL 实时读到的映射，不再把旧缓存写回：设备拔线后 ARL 会老化掉该 MAC，
-# 若继续用缓存兜底，LAN 口会一直挂着已断开设备的 MAC/LANx 幽灵条目。
+# 与 K2 同款：慢路径（30s 一拉）每次实时读 ARL，不做缓存。
+# 拔线后下一次慢轮询即消失（≤30s），无幽灵、无延迟。
 # 写临时文件 + mv 原子替换防并发踩踏。
 if command -v swconfig >/dev/null 2>&1; then
   swconfig dev switch0 show 2>/dev/null | awk '
     /^Port [0-9]+: MAC/ { p=$2; gsub(/:/,"",p); p=p+0; mac=tolower($4)
-      if(p>=0 && p<=3 && !(mac in seen)) { print mac "=LAN" (p+1); seen[mac]=1 } }
+      if(p>=0 && p<=1 && !(mac in seen)) { print mac "=LAN" (2-p); seen[mac]=1 } }
   ' > "$PMAP.$$"
   mv -f "$PMAP.$$" "$PMAP" 2>/dev/null
 fi
@@ -272,8 +272,9 @@ while read _ip _kw _mac _rest; do
   name=$_lname
   [ -n "$name" ] || name="$_ip"
   port=$(port_lookup "$_mac")
-  # 必须在交换机 ARL 表里查到物理 LAN 口才算有线在线：
-  # Wi-Fi 设备的 MAC 永远不会进 LAN1-4 的 ARL，断开后残留的 ARP 不会误标成 LAN
+  # 必须在交换机 ARL 表查到物理 LAN 口才算有线在线：
+  # Wi-Fi 设备断开/待机后 ARP 会残留，若不做 ARL 校验会误标成 LAN。
+  # ARL 偶发读不到由上面的 60 秒缓存 + mkdir 锁兜底，不会闪消失。
   [ -n "$port" ] || continue
   add_client "$name" "$_ip" "$_mac" wired "$port" '—'
   seen="$seen$_mac "
