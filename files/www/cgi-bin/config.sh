@@ -6,7 +6,7 @@ auth_or_die
 
 action=$(param a)
 
-# 按 band 找 radio，不依赖编号顺序（K2 实测 radio0=5G、radio1=2.4G）
+# 按 band 找 radio，不依赖编号顺序（newifi Y1: radio0=2.4G、radio1=5G）
 band_radio() {
   local want="$1" r b
   for r in radio0 radio1 radio2; do
@@ -69,7 +69,7 @@ case "$action" in
         i2=$(radio_iface "$r2")
         ssid=''; key=''; enc=psk2
         if [ -n "$i2" ]; then
-          ssid=$(uci -q get "wireless.$i2.ssid"); ssid=${ssid:-K2-2.4G}
+          ssid=$(uci -q get "wireless.$i2.ssid"); ssid=${ssid:-Y1-2.4G}
           key=$(uci -q get "wireless.$i2.key")
           enc=$(uci -q get "wireless.$i2.encryption"); enc=${enc:-psk2}
         fi
@@ -98,7 +98,7 @@ case "$action" in
         state=$(frpc_state)
         # 二进制状态：flash=固件内置 / fetching=下载中 / ready=内存盘就绪 / none=未下载
         if [ -x /usr/bin/frpc ]; then bin_state=flash
-        elif pgrep -f k2-frpc-fetch >/dev/null 2>&1; then bin_state=fetching
+        elif pgrep -f newifi-frpc-fetch >/dev/null 2>&1; then bin_state=fetching
         elif [ -x /tmp/frpc ]; then bin_state=ready
         else bin_state=none
         fi
@@ -146,8 +146,8 @@ EOLOG
         send_json "{\"ok\":true,\"enable\":$ssh_on,\"port\":\"$port\",\"password_set\":$pw_set}"
         ;;
       system)
-        hn=$(uci -q get system.@system[0].hostname); hn=${hn:-NodeOS-K2}
-        fw=$(cat /etc/k2-version 2>/dev/null); fw=${fw:-v22.4}
+        hn=$(uci -q get system.@system[0].hostname); hn=${hn:-NodeOS-Y1}
+        fw=$(cat /etc/k2-version 2>/dev/null); fw=${fw:-newifi-y1}
         kernel=$(uname -r)
         send_json "{\"ok\":true,\"hostname\":\"$(json_escape "$hn")\",\"fw\":\"$(json_escape "$fw")\",\"kernel\":\"$(json_escape "$kernel")\"}"
         ;;
@@ -251,7 +251,7 @@ EOLOG
     [ "$enable" = "1" ] && uci set "wireless.$r2.disabled=0" || uci set "wireless.$r2.disabled=1"
     [ -n "$ssid" ] && uci set "wireless.$i2.ssid=$ssid"
     case "$enc" in
-      psk2|psk3|psk2-ccmp|none) ;;
+      psk2|psk3|psk2-ccmp|sae-mixed|psk3-mixed|none) ;;
       *) enc=psk2 ;;
     esac
     uci set "wireless.$i2.encryption=$enc"
@@ -275,7 +275,7 @@ EOLOG
       [ "$r5_enable" = "1" ] && uci set "wireless.$r5.disabled=0" || uci set "wireless.$r5.disabled=1"
       [ -n "$r5_ssid" ] && uci set "wireless.$r5iface.ssid=$r5_ssid"
       case "$r5_enc" in
-        psk2|psk3|psk2-ccmp|none) ;;
+        psk2|psk3|psk2-ccmp|sae-mixed|psk3-mixed|none) ;;
         *) r5_enc=psk2 ;;
       esac
       uci set "wireless.$r5iface.encryption=$r5_enc"
@@ -340,12 +340,12 @@ EOLOG
     ;;
 
   fetch_bin)
-    if pgrep -f k2-frpc-fetch >/dev/null 2>&1; then
+    if pgrep -f newifi-frpc-fetch >/dev/null 2>&1; then
       send_json '{"ok":true,"msg":"下载已在进行中，请稍候"}'
       exit 0
     fi
     (
-      /usr/bin/k2-frpc-fetch >/tmp/frpc-fetch.log 2>&1
+      /usr/bin/newifi-frpc-fetch >/tmp/frpc-fetch.log 2>&1
       [ "$(uci -q get frpc.main.enabled)" = "1" ] && /etc/init.d/frpc restart >/dev/null 2>&1
     ) &
     send_json '{"ok":true,"msg":"已开始下载节点程序（约 1 分钟）"}'

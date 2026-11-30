@@ -1,0 +1,38 @@
+#!/bin/sh
+# 首次启动时开启双频 WiFi（官方默认 disabled=1），并设置易识别的 SSID。
+# 只执行一次；之后用户在面板里改的配置不会被覆盖。
+#
+# newifi mini Y1：MT7620 内建 2.4G + MT7612E 5G（PCIe）。
+# radio 编号不写死，按 band 字段判断，避免不同固件版本编号颠倒。
+
+. /lib/functions/uci-defaults.sh
+
+# 两个频段都打开
+for r in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device/\1/p'); do
+  uci -q set "wireless.$r.disabled=0"
+done
+
+# SSID 默认：Node-<MAC 后四位>，5G 带 -5G 后缀
+mac=$(cat /sys/class/net/eth0/address 2>/dev/null | tr -d ':')
+suf=$(printf '%s' "$mac" | awk '{print substr($0, length($0)-3)}')
+case "$suf" in ''|*[!0-9a-fA-F]*) suf=y1 ;; esac
+suf=$(printf '%s' "$suf" | tr 'A-F' 'a-f')
+
+# 按 band 找对应 wifi-iface（不依赖 radio0/radio1 编号）
+find_iface() {
+  local band=$1 s dev
+  for s in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface/\1/p'); do
+    dev=$(uci -q get "wireless.$s.device")
+    [ "$(uci -q get "wireless.$dev.band")" = "$band" ] && { echo "$s"; return 0; }
+  done
+  return 1
+}
+
+i2g=$(find_iface 2g)
+i5g=$(find_iface 5g)
+[ -n "$i2g" ] && uci -q set "wireless.$i2g.ssid=Node-$suf"
+[ -n "$i5g" ] && uci -q set "wireless.$i5g.ssid=Node-$suf-5G"
+
+uci -q commit wireless
+
+exit 0

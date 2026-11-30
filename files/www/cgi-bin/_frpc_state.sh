@@ -5,7 +5,7 @@
 #   off  = 未启用
 frpc_state() {
   local s=''
-  [ -r /tmp/k2_frpc_state ] && read -r s < /tmp/k2_frpc_state 2>/dev/null
+  [ -r /tmp/newifi_frpc_state ] && read -r s < /tmp/newifi_frpc_state 2>/dev/null
   case "$s" in
     on|link|off) printf '%s' "$s" ;;
     *) pidof frpc >/dev/null 2>&1 && printf 'link' || printf 'off' ;;

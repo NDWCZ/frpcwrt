@@ -1,14 +1,14 @@
 #!/bin/sh /etc/rc.common
 # frpc init：从 UCI /etc/config/frpc 生成 frp 0.69.x 的 TOML 配置并交给 procd 托管
 # 二进制策略：优先 /usr/bin/frpc（用户自己放进固件）；
-#             否则开机下载到 /tmp/frpc 内存盘运行（K2 只有 8M Flash，塞不下 16MB 的 frpc）。
+#             否则开机下载到 /tmp/frpc 内存盘运行（newifi Y1 16M Flash 也塞不下 16.4MB 的 frpc）。
 START=95
 STOP=10
 USE_PROCD=1
 
 FLASH_PROG=/usr/bin/frpc
 MEM_PROG=/tmp/frpc
-FETCH=/usr/bin/k2-frpc-fetch
+FETCH=/usr/bin/newifi-frpc-fetch
 CONF_DIR=/var/etc
 CONF_FILE="$CONF_DIR/frpc.toml"
 # 用户在面板「高级」里直接编辑的 TOML，存在则优先使用（可写多条 [[proxies]]）

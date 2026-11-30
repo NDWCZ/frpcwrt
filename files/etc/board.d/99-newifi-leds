@@ -1,0 +1,24 @@
+#!/bin/sh
+# newifi mini Y1 指示灯默认配置（首次启动时由 uci-defaults 执行）
+# 设备树已定义 6 颗蓝灯（均低有效）：
+#   blue:power     gpio0 9   -> CPU 状态（heartbeat，负载越高闪越快）
+#   blue:wifi      gpio3 0   -> 2.4GHz WiFi，官方默认 netdev 触发
+#   blue:wifi5g    gpio2 10  -> 5GHz WiFi，官方默认 netdev 触发
+#   blue:usb       gpio2 12  -> USB 活动，官方默认（DTS 里已绑 usbport）
+#   blue:lan       gpio2 15  -> LAN 交换机活动，官方默认
+#   blue:internet  gpio2 11  -> 留空给 frpc 节点状态脚本接管
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+# 电源灯：CPU 状态（21.02 内核已内置 heartbeat 触发器）
+ucidef_set_led_heartbeat "cpu" "CPU" "blue:power"
+
+# WiFi 灯：设备树 DTS 里已设默认触发器（netdev wlan0/wlan1），
+# 这里不重复写 UCI，避免覆盖官方行为。
+
+# internet 灯不写触发器，避免与 /etc/init.d/newifi-frpc-led 打架
+
+board_config_flush
+
+exit 0

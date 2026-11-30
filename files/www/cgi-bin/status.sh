@@ -50,8 +50,10 @@ dt=$((now - pt))
 [ "$dt" -gt 0 ] || dt=2
 [ "$rx" -ge "$prx" ] 2>/dev/null || prx=$rx
 [ "$tx" -ge "$ptx" ] 2>/dev/null || ptx=$tx
+# 速率保留 3 位小数：Mbps 的最小刻度到 0.008 Mbps ≈ 1 KB/s，
+# 前端据此在 <1 Mbps 时切 KB/s 显示，避免小流量被 %.1f 四舍五入成 0。
 eval "$(awk -v b=$((rx - prx)) -v u=$((tx - ptx)) -v t="$dt" -v rb="$rx" -v ru="$tx" 'BEGIN{
-  printf "down=%.1f\nup=%.1f\nflow_down=%.2f\nflow_up=%.2f\n", b*8/t/1000000, u*8/t/1000000, rb/1073741824, ru/1073741824 }')"
+  printf "down=%.3f\nup=%.3f\nflow_down=%.2f\nflow_up=%.2f\n", b*8/t/1000000, u*8/t/1000000, rb/1073741824, ru/1073741824 }')"
 printf '%s %s %s\n' "$now" "$rx" "$tx" > /tmp/panel_net
 
 wan_j=$(json_escape "$wan_ip")
@@ -201,8 +203,9 @@ EOPL4
 
 clients=''; seen=' '; wifi_clients=0
 
-# K2 交换机 ARL 表 -> 物理 LAN 口（丝印与交换机编号反向：LAN1=3 LAN2=2 LAN3=1 LAN4=0，
-# 2026-11-28 实测：插物理 LAN1 时 ARL 报 port 3，插 LAN2 时报 port 2）。
+# newifi Y1 交换机 ARL 表 -> 物理 LAN 口。
+# 设备只有 2 个物理 LAN 口（DTS portmap "llllw"：port 0-3 逻辑 LAN、port 4 WAN）。
+# 映射暂用 LAN(p+1)（port 0=LAN1、port 1=LAN2），丝印若反向请以实测为准。
 # port 4=WAN 口、port 6=CPU（无线侧），都排除。
 # 只保留本次 ARL 实时读到的映射，不再把旧缓存写回：设备拔线后 ARL 会老化掉该 MAC，
 # 若继续用缓存兜底，LAN 口会一直挂着已断开设备的 MAC/LANx 幽灵条目。
@@ -210,7 +213,7 @@ clients=''; seen=' '; wifi_clients=0
 if command -v swconfig >/dev/null 2>&1; then
   swconfig dev switch0 show 2>/dev/null | awk '
     /^Port [0-9]+: MAC/ { p=$2; gsub(/:/,"",p); p=p+0; mac=tolower($4)
-      if(p>=0 && p<=3 && !(mac in seen)) { print mac "=LAN" (4-p); seen[mac]=1 } }
+      if(p>=0 && p<=3 && !(mac in seen)) { print mac "=LAN" (p+1); seen[mac]=1 } }
   ' > "$PMAP.$$"
   mv -f "$PMAP.$$" "$PMAP" 2>/dev/null
 fi
@@ -227,7 +230,7 @@ for w in wlan0 wlan1; do
     *'ssid '*) wssid=${_iw#*ssid }; wssid=${wssid%%$'\n'*} ;;
   esac
   [ -n "$wssid" ] || wssid="$w"
-  # 频段：按网卡驱动名判断（K2 实测：rt2800_wmac=内建 2.4G，mt76x2e=5G MT7612E）
+  # 频段：按网卡驱动名判断（newifi Y1：rt2800_wmac=内建 2.4G，mt76x2e=5G MT7612E）
   _dl=$(cd "/sys/class/net/$w/device/driver" 2>/dev/null && pwd -P)
   wdrv=${_dl##*/}
   case "$wdrv" in
