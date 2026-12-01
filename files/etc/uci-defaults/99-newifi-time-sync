@@ -1,0 +1,16 @@
+# 时区设为北京时间：面板顶栏"系统时间"显示用，否则显示 UTC 差 8 小时
+uci -q set system.@system[0].timezone='CST-8'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q commit system
+
+# sysntpd 提前到 S30：网络建立（S19 network / S20 firewall）之后、frpc 下载
+# （S95）之前。ntpd 是独立守护进程只对外发 NTP 请求，不影响网络接口建立顺序。
+# 原顺序 S98 排在 frpc/LED 之后，开机假时间（无 RTC）会让 frpc 的 HTTPS 下载
+# 证书校验全部失败，进而卡住 boot，对时又永远轮不到——死循环。
+if [ -f /etc/init.d/sysntpd ]; then
+  sed -i 's/^START=98$/START=30/' /etc/init.d/sysntpd
+  /etc/init.d/sysntpd disable
+  /etc/init.d/sysntpd enable
+fi
+
+exit 0
