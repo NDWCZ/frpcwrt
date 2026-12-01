@@ -41,11 +41,13 @@ wait_net_ready() {
 
 # 下载前补一次对时：sysntpd 守护（S30 已提前启动）没在跑就用 one-shot 模式，
 # 已在跑就稍等它自行同步。TLS 证书校验依赖系统时间，假时间下所有下载源必挂。
+# 注意只能用纯 IP 服务器：busybox ntpd 对域名是"一个解析失败就整个退出"，
+# 网络刚通时 DNS 未必就绪，塞域名服务器会让 one-shot 静默失败（Y1 实测）。
 sync_time_once() {
   if pidof ntpd >/dev/null 2>&1; then
     sleep 3
   elif [ -x /usr/sbin/ntpd ]; then
-    /usr/sbin/ntpd -q -p 0.openwrt.pool.ntp.org -p 223.5.5.5 >/dev/null 2>&1
+    /usr/sbin/ntpd -q -p 223.5.5.5 -p 203.107.6.88 >/dev/null 2>&1
   fi
 }
 

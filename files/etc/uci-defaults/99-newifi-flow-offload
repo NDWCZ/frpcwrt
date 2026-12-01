@@ -1,0 +1,9 @@
+# 软件流量分载（CPU 快速路径）：fw3 读 defaults 段（globals 是 fw4 的位置，fw3 不认）。
+# ESTABLISHED 连接走内核 flowtable 快速路径，绕过逐包 iptables 链遍历。
+# MT7620 实测：开启后 NAT 吞吐 50-60Mbps → 90Mbps 级。
+uci -q set firewall.@defaults[0].flow_offloading='1'
+# 硬件转发显式关闭：按用户要求用 CPU 软转发（flow_offloading_hw 与软转发互斥）
+uci -q set firewall.@defaults[0].flow_offloading_hw='0'
+uci -q commit firewall
+
+exit 0

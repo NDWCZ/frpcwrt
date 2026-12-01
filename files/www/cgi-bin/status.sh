@@ -58,6 +58,8 @@ printf '%s %s %s\n' "$now" "$rx" "$tx" > /tmp/panel_net
 
 wan_j=$(json_escape "$wan_ip")
 wan6_j=$(json_escape "$wan_ip6")
+# 设备系统时间：顶栏显示，同时用于直观确认 NTP 是否已对时
+sys_time=$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
 
 # --- 服务状态位：全是读文件/proc 的廉价查询（~0 fork），跟随快接口 1s 刷新 ---
 frpc=$(frpc_state)
@@ -72,7 +74,7 @@ wifi=off; [ -d /sys/class/net/wlan0 ] && wifi=on
 
 # ---------- 慢路径：m=slow 时才走以下重查询 ----------
 if [ "$(param m)" != "slow" ]; then
-  send_json "{\"uptime\":$up_s,\"load\":\"$load\",\"mem_total\":$mem_total,\"mem_avail\":$mem_avail,\"wan_ip\":\"$wan_j\",\"wan_ip6\":\"$wan6_j\",\"down\":$down,\"up\":$up,\"flow_down\":$flow_down,\"flow_up\":$flow_up,\"frpc\":\"$frpc\",\"dhcp\":\"$dhcp\",\"wifi\":\"$wifi\"}"
+  send_json "{\"uptime\":$up_s,\"load\":\"$load\",\"time\":\"$sys_time\",\"mem_total\":$mem_total,\"mem_avail\":$mem_avail,\"wan_ip\":\"$wan_j\",\"wan_ip6\":\"$wan6_j\",\"down\":$down,\"up\":$up,\"flow_down\":$flow_down,\"flow_up\":$flow_up,\"frpc\":\"$frpc\",\"dhcp\":\"$dhcp\",\"wifi\":\"$wifi\"}"
   exit 0
 fi
 
@@ -207,15 +209,19 @@ clients=''; seen=' '; wifi_clients=0
 # 2026-11-30 实测：丝印与交换机编号反向——插物理 LAN1 时 ARL 报 port 1，
 # 插 LAN2 时报 port 0。故映射 LAN(2-p)：port 0=LAN2、port 1=LAN1。
 # port 4=WAN 口、port 6=CPU（无线侧），都排除。
-# 与 K2 同款：慢路径（30s 一拉）每次实时读 ARL，不做缓存。
-# 拔线后下一次慢轮询即消失（≤30s），无幽灵、无延迟。
+# 慢路径（30s 一拉）每次实时读 ARL，不做缓存：设备拔线后 ARL 会老化掉该 MAC，
+# 若继续用旧缓存兜底，LAN 口会一直挂着已断开设备的 MAC/LANx 幽灵条目。
 # 写临时文件 + mv 原子替换防并发踩踏。
+# MT7620 esw 驱动读 ARL 严格交替返回空表/正常表（实测连续调用 MAC 行 0/N 交替），
+# 空表直接 mv 覆盖会清掉端口映射，该轮所有有线客户端被误过滤，
+# 表现为「有线客户端时有时无」。空结果不覆盖旧表，等待下一次成功读取再更新。
 if command -v swconfig >/dev/null 2>&1; then
   swconfig dev switch0 show 2>/dev/null | awk '
     /^Port [0-9]+: MAC/ { p=$2; gsub(/:/,"",p); p=p+0; mac=tolower($4)
       if(p>=0 && p<=1 && !(mac in seen)) { print mac "=LAN" (2-p); seen[mac]=1 } }
   ' > "$PMAP.$$"
-  mv -f "$PMAP.$$" "$PMAP" 2>/dev/null
+  [ -s "$PMAP.$$" ] && mv -f "$PMAP.$$" "$PMAP" 2>/dev/null
+  rm -f "$PMAP.$$"
 fi
 PMAPC=$(cat "$PMAP" 2>/dev/null)
 
@@ -273,7 +279,7 @@ while read _ip _kw _mac _rest; do
   [ -n "$name" ] || name="$_ip"
   port=$(port_lookup "$_mac")
   # 必须在交换机 ARL 表查到物理 LAN 口才算有线在线：
-  # Wi-Fi 设备断开/待机后 ARP 会残留，若不做 ARL 校验会误标成 LAN。
+  # Wi-Fi 设备的 MAC 永远不会进 LAN 口的 ARL，断开/待机后残留的 ARP 不会误标成 LAN；
   # ARL 每次慢路径实时读（30s），拔线后下一次慢轮询即消失。
   [ -n "$port" ] || continue
   add_client "$name" "$_ip" "$_mac" wired "$port" '—'
