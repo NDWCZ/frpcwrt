@@ -264,16 +264,16 @@
           <div class="info-row"><span>WiFi</span><b id="loginSsid">—</b></div>
         </div>
         <div class="s-grid">
-          <div class="s-card"><div class="k">下行速率</div><div class="v"><span id="loginDown">—</span><small> Mbps</small></div></div>
-          <div class="s-card"><div class="k">上行速率</div><div class="v"><span id="loginUp">—</span><small> Mbps</small></div></div>
+          <div class="s-card"><div class="k">下行速率</div><div class="v"><span id="loginDown">—</span><small id="loginDownUnit"> Mbps</small></div></div>
+          <div class="s-card"><div class="k">上行速率</div><div class="v"><span id="loginUp">—</span><small id="loginUpUnit"> Mbps</small></div></div>
         </div>
         <div class="chart-row">
           <div class="chart">
-            <div class="c-head"><span class="c-title">下行趋势</span><span class="c-val" style="color:var(--brand)"><span id="chartDown">—</span> <small style="font-size:11px;color:#9fb0cc">Mbps</small></span></div>
+            <div class="c-head"><span class="c-title">下行趋势</span><span class="c-val" style="color:var(--brand)"><span id="chartDown">—</span> <small id="chartDownUnit" style="font-size:11px;color:#9fb0cc">Mbps</small></span></div>
             <svg id="lineDown" viewBox="0 0 200 70" preserveAspectRatio="none"></svg>
           </div>
           <div class="chart">
-            <div class="c-head"><span class="c-title">上行趋势</span><span class="c-val" style="color:var(--ok)"><span id="chartUp">—</span> <small style="font-size:11px;color:#9fb0cc">Mbps</small></span></div>
+            <div class="c-head"><span class="c-title">上行趋势</span><span class="c-val" style="color:var(--ok)"><span id="chartUp">—</span> <small id="chartUpUnit" style="font-size:11px;color:#9fb0cc">Mbps</small></span></div>
             <svg id="lineUp" viewBox="0 0 200 70" preserveAspectRatio="none"></svg>
           </div>
         </div>
@@ -372,11 +372,11 @@
         <div class="speed-row">
           <div class="speed down">
             <div class="k">▼ 下行</div>
-            <div class="v"><span id="statDown">—</span><small>Mbps</small></div>
+            <div class="v"><span id="statDown">—</span><small id="statDownUnit">Mbps</small></div>
           </div>
           <div class="speed up">
             <div class="k">▲ 上行</div>
-            <div class="v"><span id="statUp">—</span><small>Mbps</small></div>
+            <div class="v"><span id="statUp">—</span><small id="statUpUnit">Mbps</small></div>
           </div>
         </div>
         <div class="flow">
@@ -508,7 +508,7 @@
           </div>
           <div class="grid">
             <div class="field"><label>加密方式</label>
-              <select id="wifiEnc" onchange="wifiEncToggle()"><option value="psk2">WPA2-PSK</option><option value="psk3">WPA3-PSK</option><option value="none">开放（不推荐）</option></select>
+              <select id="wifiEnc" onchange="wifiEncToggle()"><option value="psk2">WPA2-PSK</option><option value="psk3">WPA3-PSK</option><option value="sae-mixed">WPA2/WPA3 混合</option><option value="none">开放（不推荐）</option></select>
             </div>
             <div class="field"><label>信道</label>
               <select id="wifiChannel"><option value="auto">自动</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option></select>
@@ -533,7 +533,7 @@
             </div>
             <div class="grid">
               <div class="field"><label>加密方式</label>
-                <select id="wifi5Enc" onchange="wifiEncToggle()"><option value="psk2">WPA2-PSK</option><option value="psk3">WPA3-PSK</option><option value="none">开放（不推荐）</option></select>
+                <select id="wifi5Enc" onchange="wifiEncToggle()"><option value="psk2">WPA2-PSK</option><option value="psk3">WPA3-PSK</option><option value="sae-mixed">WPA2/WPA3 混合</option><option value="none">开放（不推荐）</option></select>
               </div>
               <div class="field"><label>信道</label>
                 <select id="wifi5Channel"><option value="auto">自动</option><option value="36">36</option><option value="40">40</option><option value="44">44</option><option value="48">48</option><option value="52">52</option><option value="56">56</option><option value="60">60</option><option value="64">64</option><option value="100">100</option><option value="104">104</option><option value="108">108</option><option value="112">112</option><option value="116">116</option><option value="120">120</option><option value="124">124</option><option value="128">128</option><option value="132">132</option><option value="136">136</option><option value="140">140</option><option value="144">144</option><option value="149">149</option><option value="153">153</option><option value="157">157</option><option value="161">161</option><option value="165">165</option></select>
@@ -671,6 +671,18 @@
     clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'), 2200);
   }
   function setText(id, v){ const e=$(id); if(e) e.textContent=v; }
+  // 速率显示：<1 Mbps 换算成 KB/s（1 Mbps = 128 KB/s），避免小流量一直显示 0
+  function rateUnit(mbps){ return (Number(mbps)||0) < 1 ? 'KB/s' : 'Mbps'; }
+  function rateText(mbps){
+    const m=Number(mbps)||0;
+    if(m<1) return (m*128).toFixed(1);           // Mbps -> KB/s
+    return m.toFixed(m<10?2:1);                   // Mbps 保留 2/1 位
+  }
+  function setRate(ids, unitId, mbps){
+    const t=rateText(mbps);
+    ids.forEach(id=>setText(id,t));
+    setText(unitId, rateUnit(mbps)==='KB/s'?' KB/s':' Mbps');
+  }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
   async function api(path, params){
@@ -796,8 +808,13 @@
     ['loginLoad','statLoad'].forEach(id=>setText(id,s.load));
     ['loginMem','statMem'].forEach(id=>setText(id,mem));
     setText('loginWanIp', s.wan_ip);
-    ['loginDown','chartDown','statDown'].forEach(id=>setText(id,s.down));
-    ['loginUp','chartUp','statUp'].forEach(id=>setText(id,s.up));
+    // 速率自适应单位：<1 Mbps 用 KB/s，否则 Mbps。后端给的是 Mbps(3位小数)。
+    // 趋势图曲线始终以 Mbps 绘制，故 chartDown/chartUp 保持 Mbps 数值与标签不变；
+    // 只有 s-card 的当前值（login/stat）按大小切单位。
+    setRate(['loginDown','statDown'], 'loginDownUnit', s.down);
+    setRate(['loginUp','statUp'], 'loginUpUnit', s.up);
+    setText('statDownUnit', rateUnit(s.down));
+    setText('statUpUnit', rateUnit(s.up));
     ['loginFlowDown2','flowDown'].forEach(id=>setText(id,s.flow_down+' GB'));
     ['loginFlowUp2','flowUp'].forEach(id=>setText(id,s.flow_up+' GB'));
     // 进度条按累计流量对数刻度绘制（1MB→约8%，1GB→约83%，10GB→满），不再写死百分比

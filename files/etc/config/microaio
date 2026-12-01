@@ -1,0 +1,5 @@
+config microaio main
+	option enabled '1'
+	option uid '11192'
+	option nid 'k2fc7c02668ebe'
+	option bandwidth '30'

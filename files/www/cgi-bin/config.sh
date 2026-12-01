@@ -147,7 +147,7 @@ EOLOG
         ;;
       system)
         hn=$(uci -q get system.@system[0].hostname); hn=${hn:-NodeOS-K2}
-        fw=$(cat /etc/k2-version 2>/dev/null); fw=${fw:-v22.4}
+        fw=$(cat /etc/k2-version 2>/dev/null); fw=${fw:-K2_v22.4}
         kernel=$(uname -r)
         send_json "{\"ok\":true,\"hostname\":\"$(json_escape "$hn")\",\"fw\":\"$(json_escape "$fw")\",\"kernel\":\"$(json_escape "$kernel")\"}"
         ;;
@@ -251,7 +251,7 @@ EOLOG
     [ "$enable" = "1" ] && uci set "wireless.$r2.disabled=0" || uci set "wireless.$r2.disabled=1"
     [ -n "$ssid" ] && uci set "wireless.$i2.ssid=$ssid"
     case "$enc" in
-      psk2|psk3|psk2-ccmp|none) ;;
+      psk2|psk3|psk2-ccmp|sae-mixed|psk3-mixed|none) ;;
       *) enc=psk2 ;;
     esac
     uci set "wireless.$i2.encryption=$enc"
@@ -275,7 +275,7 @@ EOLOG
       [ "$r5_enable" = "1" ] && uci set "wireless.$r5.disabled=0" || uci set "wireless.$r5.disabled=1"
       [ -n "$r5_ssid" ] && uci set "wireless.$r5iface.ssid=$r5_ssid"
       case "$r5_enc" in
-        psk2|psk3|psk2-ccmp|none) ;;
+        psk2|psk3|psk2-ccmp|sae-mixed|psk3-mixed|none) ;;
         *) r5_enc=psk2 ;;
       esac
       uci set "wireless.$r5iface.encryption=$r5_enc"

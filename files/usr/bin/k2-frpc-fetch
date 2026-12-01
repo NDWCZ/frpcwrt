@@ -56,12 +56,14 @@ try_url() {
   url=$1
   logger -t frpc-fetch "尝试下载: $url"
   rm -f "$MEM_BIN.tmp"
-  # 选下载器：wget 优先（K2 固件自带）
+  # 选下载器：uclient-fetch 优先。
+  # 2026-11-28 实测：busybox wget 对 ghfast/HTTPS 跳转会快速失败（每源 2~4 秒就跳过），
+  # 而 uclient-fetch 能正常下完 11.9MB（~30 秒）。原先 wget 优先导致四源全失败。
   DL=""
-  if command -v wget >/dev/null 2>&1; then
-    DL="wget -q -T 60 -O -"
-  elif command -v uclient-fetch >/dev/null 2>&1; then
+  if command -v uclient-fetch >/dev/null 2>&1; then
     DL="uclient-fetch -q -T 60 -O -"
+  elif command -v wget >/dev/null 2>&1; then
+    DL="wget -q -T 60 -O -"
   elif command -v curl >/dev/null 2>&1; then
     DL="curl -fsSL --max-time 600"
   fi
