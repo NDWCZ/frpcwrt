@@ -58,6 +58,8 @@ printf '%s %s %s\n' "$now" "$rx" "$tx" > /tmp/panel_net
 
 wan_j=$(json_escape "$wan_ip")
 wan6_j=$(json_escape "$wan_ip6")
+# 设备系统时间：顶栏显示，同时用于直观确认 NTP 是否已对时
+sys_time=$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
 
 # --- 服务状态位：全是读文件/proc 的廉价查询（~0 fork），跟随快接口 1s 刷新 ---
 frpc=$(frpc_state)
@@ -72,7 +74,7 @@ wifi=off; [ -d /sys/class/net/wlan0 ] && wifi=on
 
 # ---------- 慢路径：m=slow 时才走以下重查询 ----------
 if [ "$(param m)" != "slow" ]; then
-  send_json "{\"uptime\":$up_s,\"load\":\"$load\",\"mem_total\":$mem_total,\"mem_avail\":$mem_avail,\"wan_ip\":\"$wan_j\",\"wan_ip6\":\"$wan6_j\",\"down\":$down,\"up\":$up,\"flow_down\":$flow_down,\"flow_up\":$flow_up,\"frpc\":\"$frpc\",\"dhcp\":\"$dhcp\",\"wifi\":\"$wifi\"}"
+  send_json "{\"uptime\":$up_s,\"load\":\"$load\",\"time\":\"$sys_time\",\"mem_total\":$mem_total,\"mem_avail\":$mem_avail,\"wan_ip\":\"$wan_j\",\"wan_ip6\":\"$wan6_j\",\"down\":$down,\"up\":$up,\"flow_down\":$flow_down,\"flow_up\":$flow_up,\"frpc\":\"$frpc\",\"dhcp\":\"$dhcp\",\"wifi\":\"$wifi\"}"
   exit 0
 fi
 

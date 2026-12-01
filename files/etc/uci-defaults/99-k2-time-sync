@@ -13,4 +13,9 @@ if [ -f /etc/init.d/sysntpd ]; then
   /etc/init.d/sysntpd enable
 fi
 
+# NTP 服务器加一个纯 IP：开机 S30 时 DNS 往往还没就绪，busybox ntpd 解析不了
+# 域名服务器会直接退出，procd 重试几次后放弃 → 对时服务整个死掉（K2/Y1 实测）。
+# IP 服务器不依赖 DNS，ntpd 能活到网络就绪后正常同步。
+uci -q add_list system.ntp.server='223.5.5.5'
+
 exit 0
