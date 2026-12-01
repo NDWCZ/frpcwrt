@@ -25,6 +25,30 @@ valid_port() {
   esac
 }
 
+# 等网络就绪（默认路由 + ping 外网），最多 60s；不改变任何网络接口的建立顺序
+wait_net_ready() {
+  i=1
+  while [ "$i" -le 12 ]; do
+    if ip route show 2>/dev/null | grep -q default &&
+       ping -c1 -W2 223.5.5.5 >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 5
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# 下载前补一次对时：sysntpd 守护（S30 已提前启动）没在跑就用 one-shot 模式，
+# 已在跑就稍等它自行同步。TLS 证书校验依赖系统时间，假时间下所有下载源必挂。
+sync_time_once() {
+  if pidof ntpd >/dev/null 2>&1; then
+    sleep 3
+  elif [ -x /usr/sbin/ntpd ]; then
+    /usr/sbin/ntpd -q -p 0.openwrt.pool.ntp.org -p 223.5.5.5 >/dev/null 2>&1
+  fi
+}
+
 # 解析出本次要用的 frpc 路径；必要时触发下载（含网络未就绪时的重试）
 resolve_prog() {
   if [ -x "$FLASH_PROG" ]; then
@@ -36,6 +60,14 @@ resolve_prog() {
     return 0
   fi
   [ -x "$FETCH" ] || return 1
+
+  # 先等网络通，通了补一次对时再下载（开机假时间会让 HTTPS 全部失败）
+  if wait_net_ready; then
+    sync_time_once
+    logger -t frpc "网络就绪，系统时间 $(date '+%Y-%m-%d %H:%M:%S')"
+  else
+    logger -t frpc '等待网络就绪超时（60s），仍尝试下载'
+  fi
 
   # 开机早期 WAN 可能还没拿到地址，失败后重试几次
   i=1
