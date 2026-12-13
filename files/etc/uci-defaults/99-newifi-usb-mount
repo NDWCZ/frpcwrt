@@ -1,0 +1,16 @@
+#!/bin/sh
+# U盘自动挂载：block-mount 装上后默认不带 fstab 配置，不写这个开关 U盘插上不会自己挂。
+# anon_mount=1 时插入的块设备自动挂到 /mnt/sda1 这类目录（block hotplug 自动建目录）。
+# 仅 Y1（有 USB 口）；K2 无 USB 口不需要此文件。
+if [ ! -e /etc/config/fstab ]; then
+  cat > /etc/config/fstab <<'EOF'
+config global
+	option anon_swap '0'
+	option anon_mount '1'
+	option auto_swap '1'
+	option auto_mount '1'
+	option check_fs '1'
+EOF
+fi
+
+exit 0
