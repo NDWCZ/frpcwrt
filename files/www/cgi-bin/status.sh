@@ -25,11 +25,19 @@ while read _k _v _u; do
 done < /proc/meminfo 2>/dev/null
 
 # --- WAN 地址：一次 ip -o addr + 单个 awk 同时解析 v4/v6 ---
-eval "$(ip -o addr show 2>/dev/null | awk '
-  $3=="inet" && $2=="eth0.2" && w4=="" { split($4,a,"/"); w4=a[1] }
-  $3=="inet" && $2=="eth0" && w4f=="" { split($4,a,"/"); w4f=a[1] }
-  $3=="inet6" && $2=="pppoe-wan" && w6=="" && $4!~ /^fe80/ { split($4,a,"/"); w6=a[1] }
-  $3=="inet6" && $2=="eth0.2" && w6f=="" && $4!~ /^fe80/ { split($4,a,"/"); w6f=a[1] }
+# 静态 IP 的坑：没插网线时 eth0.2 上仍挂着静态地址（内核配地址不看链路），
+# 只查 ip addr 会误报"有网络"。必须先校验物理链路 carrier=1（1=插线，0=断开）。
+wan_carrier=0
+read wan_carrier < /sys/class/net/eth0.2/carrier 2>/dev/null || wan_carrier=0
+case "$wan_carrier" in 1) ;; *) wan_carrier=0 ;; esac
+# pppoe-wan 由拨号建立，链路断开内核会拆掉接口，所以接口存在即视为链路通
+pppoe_up=0
+[ -d /sys/class/net/pppoe-wan ] && pppoe_up=1
+eval "$(ip -o addr show 2>/dev/null | awk -v c="$wan_carrier" -v p="$pppoe_up" '
+  $3=="inet" && $2=="eth0.2" && w4=="" && c==1 { split($4,a,"/"); w4=a[1] }
+  $3=="inet" && $2=="eth0" && w4f=="" && c==1 { split($4,a,"/"); w4f=a[1] }
+  $3=="inet6" && $2=="pppoe-wan" && w6=="" && p==1 && $4!~ /^fe80/ { split($4,a,"/"); w6=a[1] }
+  $3=="inet6" && $2=="eth0.2" && w6f=="" && c==1 && $4!~ /^fe80/ { split($4,a,"/"); w6f=a[1] }
   END { printf "wan_ip=\"%s\"\nwan_ip6=\"%s\"\n", (w4!=""?w4:w4f), (w6!=""?w6:w6f) }')"
 [ -n "$wan_ip" ] || wan_ip='未获取'
 
