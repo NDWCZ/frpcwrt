@@ -1045,7 +1045,7 @@
     const r=await api('cgi-bin/config.sh',{a:'get',s:'frpc'});
     if(!r.ok) return;
     frpcPill($('frpcState'), r.state);
-    renderBin(r.bin_state);
+    renderBin(r.bin_state, r.bin_ver);
     const t=await api('cgi-bin/config.sh',{a:'get',s:'frpc_toml'});
     const txt=t.ok?(t.content||'').replace(/\\n/g,'\n'):'';
     const server=getTomlVal(txt,'serverAddr')||r.server||'';
@@ -1057,11 +1057,14 @@
     frpcProxies=ps.length?ps:[{name:r.name||'web',localIP:'127.0.0.1',localPort:r.local_port||'80',remotePort:r.remote_port||'10080'}];
     renderProxies();
   }
-  function renderBin(st){
+  function renderBin(st, ver){
     const el=$('frpcBin'), btn=$('frpcBinBtn');
-    const map={flash:['on','已内置（固件）'],ready:['on','已就绪（内存盘，重启后需重新下载）'],fetching:['warn','下载中…'],none:['off','未下载']};
+    const map={flash:['on','已内置（固件）'],ready:['on','已就绪'],fetching:['warn','下载中…'],none:['off','未下载']};
     const m=map[st]||map.none;
-    el.className='pill '+m[0]; el.textContent=m[1];
+    el.className='pill '+m[0];
+    // 有版本号就显示 v0.69.1，原"内存盘/重启需重下"说明移到 title 悬停
+    el.textContent = (ver && (st==='ready'||st==='flash')) ? 'v'+ver : m[1];
+    el.title = (st==='ready'||st==='flash') ? ((st==='ready'?'内存盘运行，重启后需重新下载；':'')+'版本 '+el.textContent) : '';
     btn.style.display = (st==='none') ? '' : 'none';
   }
   async function fetchFrpcBin(){
@@ -1072,7 +1075,7 @@
     frpcBinTimer=setInterval(async()=>{
       const s=await api('cgi-bin/config.sh',{a:'get',s:'frpc'});
       if(!s.ok) return;
-      renderBin(s.bin_state);
+      renderBin(s.bin_state, s.bin_ver);
       if(s.bin_state==='ready'||s.bin_state==='flash') clearInterval(frpcBinTimer);
     },3000);
   }

@@ -21,15 +21,20 @@ led_solid() {
   echo 255 > "$LED/brightness" 2>/dev/null
 }
 
-# frpc 进程持有的 socket inode 是否出现在 TCP ESTABLISHED 表里。
-# 不依赖 DNS，也不管 frp 服务器地址是域名还是 IP。
-tcp_connected() {
-  local p ino found
+# 是否已连上 frp 服务器：读 frpc 自己的日志，不猜 socket。
+# 原来只查 /proc/net/tcp 的 ESTABLISHED——但 frp 用 KCP/QUIC 时 socket 在 UDP 表，
+# 永远匹配不到，状态卡在 link（面板误显示"连接中/未连接"）。日志法则与协议无关。
+# 判据：最近一条连接结果是 "login to server success" 就算连上；
+#       "connect to server error" / "try to connect" 则是正在重连。
+frpc_connected() {
+  local p last
   for p in $(pidof frpc 2>/dev/null); do
-    for ino in $(ls -l "/proc/$p/fd" 2>/dev/null | sed -n 's/.*socket:\[\([0-9][0-9]*\)\].*/\1/p'); do
-      found=$(awk -v i="$ino" '$4 == "01" && $10 == i {print 1; exit}' /proc/net/tcp /proc/net/tcp6 2>/dev/null)
-      [ "$found" = 1 ] && return 0
-    done
+    last=$(logread 2>/dev/null | grep -F "frpc[$p]" 2>/dev/null |
+           grep -E 'login to server success|connect to server error|try to connect to server' |
+           tail -1)
+    case "$last" in
+      *'login to server success'*) return 0 ;;
+    esac
   done
   return 1
 }
@@ -42,7 +47,7 @@ while :; do
 
   if [ "$enabled" != 1 ]; then
     state=off
-  elif tcp_connected; then
+  elif frpc_connected; then
     state=on
   else
     state=link

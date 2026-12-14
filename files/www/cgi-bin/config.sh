@@ -102,7 +102,14 @@ case "$action" in
         elif [ -x /tmp/frpc ]; then bin_state=ready
         else bin_state=none
         fi
-        send_json "{\"ok\":true,\"enable\":\"${enabled:-0}\",\"state\":\"$state\",\"bin_state\":\"$bin_state\",\"server\":\"$(json_escape "$server")\",\"port\":\"${port:-7000}\",\"token\":\"$(json_escape "$token")\",\"local_port\":\"${lp:-80}\",\"remote_port\":\"${rp:-10080}\"}"
+        # frpc 版本号（面板"节点程序"pill 显示版本，不再只显示"已就绪"）
+        bin_ver=''
+        case "$bin_state" in
+          ready) bin_ver=$(/tmp/frpc -v 2>/dev/null | head -1) ;;
+          flash) bin_ver=$(/usr/bin/frpc -v 2>/dev/null | head -1) ;;
+        esac
+        case "$bin_ver" in *[!0-9A-Za-z._-]*) bin_ver='' ;; esac   # 防注入：只留版本号安全字符
+        send_json "{\"ok\":true,\"enable\":\"${enabled:-0}\",\"state\":\"$state\",\"bin_state\":\"$bin_state\",\"bin_ver\":\"$bin_ver\",\"server\":\"$(json_escape "$server")\",\"port\":\"${port:-7000}\",\"token\":\"$(json_escape "$token")\",\"local_port\":\"${lp:-80}\",\"remote_port\":\"${rp:-10080}\"}"
         ;;
       frpc_toml)
         # 高级模式：返回用户自定义 TOML；没有就返回当前由表单生成的配置
