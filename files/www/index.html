@@ -471,6 +471,19 @@
           <div class="row" id="wanRtIp6DnsRow"><dt>DNS</dt><dd id="wanRtIp6Dns" style="font-variant-numeric:tabular-nums;word-break:break-all">—</dd></div>
         </div>
       </div>
+      <!-- WAN 端口映射（DNAT） -->
+      <div class="card" style="margin-top:16px">
+        <h3>端口映射 · WAN → 内网</h3>
+        <div id="portfwList"></div>
+        <div class="grid" style="margin-top:10px">
+          <div class="field"><label>备注</label><input id="pfName" placeholder="如：监控 / NAS"></div>
+          <div class="field"><label>协议</label><select id="pfProto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="both">TCP+UDP</option></select></div>
+          <div class="field"><label>外网端口</label><input id="pfExt" placeholder="如：8080" inputmode="numeric"></div>
+          <div class="field"><label>内网 IP</label><input id="pfIp" placeholder="如：192.168.2.100" inputmode="decimal"></div>
+          <div class="field"><label>内网端口</label><input id="pfInt" placeholder="如：80" inputmode="numeric"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn" onclick="savePortFw()">＋ 添加映射</button></div>
+      </div>
     </section>
 
     <!-- LAN -->
@@ -931,6 +944,31 @@
     wanDefaultMac=(r.rt_mac||'').toUpperCase();
     $('wanMac').value=(r.mac||'').toUpperCase()||wanDefaultMac;
     $('wanMac').placeholder=wanDefaultMac;
+    loadPortFw();
+  }
+  // ===== WAN 端口映射（DNAT）=====
+  async function loadPortFw(){
+    const box=$('portfwList'); if(!box) return;
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'portfw'});
+    if(!r.ok || !r.rules || !r.rules.length){ box.innerHTML='<div class="hint">暂无映射规则。</div>'; return; }
+    box.innerHTML=r.rules.map(x=>{
+      const proto=x.proto==='both'?'TCP+UDP':x.proto.toUpperCase();
+      return '<div class="row" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;align-items:center">'
+        +'<span class="pill '+(x.enabled?'on':'off')+'">'+esc(proto)+'</span>'
+        +'<span style="flex:1"><b>'+esc(x.name||'—')+'</b><br><span class="hint">WAN '+esc(x.ext)+' → '+esc(x.ip)+':'+esc(x.int)+'</span></span>'
+        +'<button class="btn ghost" onclick="delPortFw('+esc(x.id)+')">删除</button></div>';
+    }).join('');
+  }
+  async function savePortFw(){
+    const d={op:'add',name:$('pfName').value.trim(),proto:$('pfProto').value,
+      ext:$('pfExt').value.trim(),ip:$('pfIp').value.trim(),int:$('pfInt').value.trim()};
+    if(!d.ext||!d.ip||!d.int){ toast('请填写外网端口、内网 IP 和内网端口'); return; }
+    const r=await write('set_portfw',d);
+    if(r.ok){ $('pfName').value=''; $('pfExt').value=''; $('pfIp').value=''; $('pfInt').value=''; loadPortFw(); }
+  }
+  async function delPortFw(id){
+    const r=await write('set_portfw',{op:'del',id:String(id)});
+    if(r.ok) loadPortFw();
   }
   let wanDefaultMac='';
   function saveWan(){
