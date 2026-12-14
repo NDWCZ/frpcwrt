@@ -26,6 +26,15 @@ radio_iface() {
   return 1
 }
 
+# 找出某条面板端口映射规则对应的所有 UCI redirect 段名（一条规则=tcp/udp 两段）
+# 用 awk 字符串前缀匹配，避开 sed 正则里 @redirect[n] 方括号的转义坑
+pf_sections() {
+  uci -q show firewall 2>/dev/null | awk -F= -v want="portfwd_$1" '
+    $1 ~ /^firewall\.@redirect\[[0-9]+\]\.name$/ { v = substr($2, 2, length($2)-2); if (index(v, want) != 1) next;
+      s = $1; sub(/^firewall\./, "", s); sub(/\.name$/, "", s); print s
+    }'
+}
+
 case "$action" in
   get)
     case "$(param s)" in
@@ -49,6 +58,24 @@ case "$action" in
         rt_ip6_dns=$(awk '/^nameserver/ && $2 ~ /:/ {print $2; exit}' /tmp/resolv.conf.d/resolv.conf.auto 2>/dev/null)
         rt_mac=$(cat /sys/class/net/eth0.2/address 2>/dev/null | awk '{gsub(/\r/,""); print toupper($0); exit}')
         send_json "{\"ok\":true,\"mode\":\"$(json_escape "$proto")\",\"ip\":\"$(json_escape "$ip")\",\"mask\":\"$(json_escape "$mask")\",\"gw\":\"$(json_escape "$gw")\",\"dns\":\"$(json_escape "$dns")\",\"user\":\"$(json_escape "$user")\",\"rt_status\":$rt_status,\"rt_ip\":\"$(json_escape "$rt_ip")\",\"rt_mask\":\"$(json_escape "$rt_mask")\",\"rt_ip6\":\"$(json_escape "$rt_ip6")\",\"rt_gw\":\"$(json_escape "$rt_gw")\",\"rt_dns\":\"$(json_escape "$rt_dns")\",\"rt_ip6_gw\":\"$(json_escape "$rt_ip6_gw")\",\"rt_ip6_dns\":\"$(json_escape "$rt_ip6_dns")\",\"rt_mac\":\"$(json_escape "$rt_mac")\",\"mac\":\"$(json_escape "$mac_cloned")\"}"
+        ;;
+      portfw)
+        # WAN 端口映射（DNAT）：列出 firewall 的 @redirect 规则。
+        # 一条面板规则 = 1~2 条 UCI redirect（协议 both 拆成 tcp+udp），用 pf_id 关联。
+        rules=''
+        for s in $(uci -q show firewall 2>/dev/null | sed -n 's/^firewall\.\(@redirect\[[0-9]*\]\)\.pf_id=.*/\1/p' | sort -t'[' -k2 -n | uniq); do
+          id=$(uci -q get "firewall.$s.pf_id")
+          # 同名 pf_id 可能对应 tcp/udp 两条，取第一条的名称/端口，协议合并
+          name=$(uci -q get "firewall.$s.comment" 2>/dev/null)
+          proto=$(uci -q get "firewall.$s.proto" 2>/dev/null)
+          ext=$(uci -q get "firewall.$s.src_dport" 2>/dev/null)
+          ip=$(uci -q get "firewall.$s.dest_ip" 2>/dev/null)
+          int=$(uci -q get "firewall.$s.dest_port" 2>/dev/null)
+          enabled=$(uci -q get "firewall.$s.enabled" 2>/dev/null); [ "$enabled" = 0 ] || enabled=1
+          [ -n "$rules" ] && rules="$rules,"
+          rules="$rules{\"id\":\"$(json_escape "$id")\",\"name\":\"$(json_escape "$name")\",\"proto\":\"$(json_escape "$proto")\",\"ext\":\"$(json_escape "$ext")\",\"ip\":\"$(json_escape "$ip")\",\"int\":\"$(json_escape "$int")\",\"enabled\":$enabled}"
+        done
+        send_json "{\"ok\":true,\"rules\":[$rules]}"
         ;;
       lan)
         ip=$(uci -q get network.lan.ipaddr); ip=${ip:-192.168.2.1}
@@ -196,6 +223,63 @@ EOLOG
     uci commit network
     /etc/init.d/network restart >/dev/null 2>&1
     send_json '{"ok":true,"msg":"WAN 设置已保存并应用"}'
+    ;;
+
+  set_portfw)
+    load_payload || { send_error '请求格式错误'; exit 0; }
+    op=$(field op)
+    # 先删掉某条规则（含 tcp/udp 两条 UCI 段）
+    if [ "$op" = del ]; then
+      id=$(field id)
+      case "$id" in ''|*[!0-9]*) send_error '规则 ID 非法'; exit 0 ;; esac
+      for s in $(pf_sections "$id"); do
+        uci -q delete "firewall.$s"
+      done
+      uci commit firewall
+      /etc/init.d/firewall restart >/dev/null 2>&1
+      send_json '{"ok":true,"msg":"端口映射已删除"}'
+      exit 0
+    fi
+    # 新增/编辑：先清掉同 id 旧规则（编辑=删后重建，简单可靠）
+    load_payload || { send_error '请求格式错误'; exit 0; }
+    name=$(field name); proto=$(field proto); ext=$(field ext)
+    ip=$(field ip); int=$(field int); id=$(field id)
+    case "$proto" in tcp|udp|both) ;; *) send_error '协议非法'; exit 0 ;; esac
+    valid_port "$ext" || { send_error '外网端口非法'; exit 0; }
+    valid_port "$int" || { send_error '内网端口非法'; exit 0; }
+    valid_ip "$ip" || { send_error '内网 IP 非法'; exit 0; }
+    [ -n "$name" ] || name="端口映射 $ext"
+    case "$name" in *\"*|*\\*) send_error '备注不能含引号或反斜杠'; exit 0 ;; esac
+    # 生成 id（新增时取当前时间戳秒，足够唯一）
+    if [ -z "$id" ]; then
+      id=$(date +%s)
+      case "$id" in *[!0-9]*) id=1000000000 ;; esac
+    fi
+    case "$id" in ''|*[!0-9]*) send_error '规则 ID 非法'; exit 0 ;; esac
+    # 删除同 id 旧规则
+    for s in $(pf_sections "$id"); do
+      uci -q delete "firewall.$s"
+    done
+    # 按协议生成 1~2 条 redirect：WAN 端口 -> 内网 IP:端口
+    # both 拆成 tcp/udp 两条（fw3 的 proto 不支持 both）
+    if [ "$proto" = both ]; then prs='tcp udp'; else prs=$proto; fi
+    for pr in $prs; do
+      sec=$(uci add firewall redirect 2>/dev/null)
+      [ -n "$sec" ] || { send_error '创建规则失败'; exit 0; }
+      uci set "firewall.$sec.name=portfwd_${id}_${pr}"
+      uci set "firewall.$sec.src=wan"
+      uci set "firewall.$sec.src_dport=$ext"
+      uci set "firewall.$sec.dest_ip=$ip"
+      uci set "firewall.$sec.dest_port=$int"
+      uci set "firewall.$sec.proto=$pr"
+      uci set "firewall.$sec.target=DNAT"
+      uci set "firewall.$sec.reflection=1"
+      uci set "firewall.$sec.comment=$name"
+      uci set "firewall.$sec.pf_id=$id"
+    done
+    uci commit firewall
+    /etc/init.d/firewall restart >/dev/null 2>&1
+    send_json "{\"ok\":true,\"msg\":\"端口映射已保存\",\"id\":\"$id\"}"
     ;;
 
   set_lan)
