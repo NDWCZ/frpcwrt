@@ -110,6 +110,16 @@ jobs:
           make -j"$(nproc)" || make -j1 || make -j1 V=s
           echo "status=success" >> "$GITHUB_OUTPUT"
 
+      - name: Rootfs size diagnostic
+        if: always()
+        run: |
+          cd openwrt
+          echo "=== kernel / rootfs ==="
+          ls -lh build_dir/target-mipsel_24kc_musl/linux-ramips_rt305x/unbranded_a5-v11-kernel.bin \
+                build_dir/target-mipsel_24kc_musl/linux-ramips_rt305x/root.squashfs 2>/dev/null || true
+          echo "=== top files in root-ramips ==="
+          find build_dir/target-mipsel_24kc_musl/root-ramips -type f -printf '%s %p\n' 2>/dev/null | sort -nr | head -30
+
       - name: Verify firmware size
         if: steps.compile.outputs.status == 'success'
         run: |
