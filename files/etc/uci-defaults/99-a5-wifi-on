@@ -1,0 +1,23 @@
+#!/bin/sh
+# 首次启动开启 2.4GHz WiFi（官方默认 disabled=1），WPA2/WPA3 混合
+# A5-V11 为 RT5350 单频，只有 radio0 / wlan0
+. /lib/functions/uci-defaults.sh
+
+for r in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device/\1/p'); do
+  uci -q set "wireless.$r.disabled=0"
+done
+
+mac=$(cat /sys/class/net/eth0/address 2>/dev/null | tr -d ':')
+suf=$(printf '%s' "$mac" | awk '{print substr($0, length($0)-3)}')
+case "$suf" in ''|*[!0-9a-fA-F]*) suf=a5 ;; esac
+suf=$(printf '%s' "$suf" | tr 'A-F' 'a-f')
+
+for s in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface/\1/p'); do
+  uci -q set "wireless.$s.ssid=Node-$suf"
+  uci -q set "wireless.$s.encryption=sae-mixed"
+  uci -q set "wireless.$s.key=12345678"
+  uci -q set "wireless.$s.network=lan"
+done
+
+uci -q commit wireless
+exit 0

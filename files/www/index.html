@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta http-equiv="expires" content="0">
+<title>节点路由面板</title>
+<style>
+  :root{
+    --bg:#eef1f6; --card:#ffffff; --line:#e6ebf1; --text:#1b2430;
+    --sub:#697789; --brand:#2f6fed; --brand-2:#1e56c8; --brand-soft:#eaf1fe;
+    --ok:#159a6c; --ok-soft:#e4f5ee; --err:#d64545; --warn:#b26a00; --warn-soft:#fff4dd; --radius:14px;
+    --side:#111a2e; --side-2:#1a2540;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+  button{font-family:inherit;cursor:pointer}
+  input,select{font-family:inherit;font-size:14px;color:var(--text)}
+  svg{display:block}
+
+  /* ===== 未登录：全屏状态看板 ===== */
+  #login{position:fixed;inset:0;overflow-y:auto;background:linear-gradient(160deg,#0e1626 0%,#1a2540 100%)}
+  .ov-wrap{max-width:1000px;margin:0 auto;padding:22px 22px 40px}
+  .ov-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;flex-wrap:wrap;gap:12px}
+  .ov-top h1{font-size:19px;color:#fff}
+  .ov-top p{color:#9fb0cc;font-size:12px;margin-top:2px}
+  .ov-actions{display:flex;align-items:center;gap:12px}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:0 2px 10px rgba(20,40,80,.05)}
+  .panel h3{font-size:14px;margin-bottom:10px}
+  .kv .row{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px dashed var(--line);gap:16px}
+  .kv .row:last-child{border-bottom:none}
+  .kv dt{color:var(--sub);font-size:13px}
+  .kv dd{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+
+  /* 首页概览大卡 */
+  .hero-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+  .hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 2px 10px rgba(20,40,80,.05)}
+  .hero .k{font-size:12px;color:var(--sub);margin-bottom:10px}
+  .hero .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .hero .v small{font-size:11px;color:var(--sub);font-weight:400;margin-left:3px}
+  .hero .v.down{color:var(--brand)}
+  .hero .v.up{color:var(--ok)}
+  .home-grid{display:grid;grid-template-columns:1fr 1.5fr;gap:16px;margin-bottom:16px}
+
+  /* 迷你图表 */
+  .chart-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .chart{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 2px 10px rgba(20,40,80,.05)}
+  .chart .c-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+  .chart .c-title{font-size:13px;color:var(--sub)}
+  .chart .c-val{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+  .chart svg{width:100%;height:70px;display:block}
+  .bars{display:flex;flex-direction:column;gap:14px}
+  .bar .b-head{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:6px}
+  .bar .track{height:8px;background:#e6ebf1;border-radius:999px;overflow:hidden}
+  .bar .fill{height:100%;border-radius:999px}
+  .home-view{display:none}
+  .home-view.active{display:block}
+
+  /* App 横幅 + 入口 */
+  .banner{background:linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%);border-radius:18px;padding:26px;color:#fff;display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;box-shadow:0 8px 24px rgba(47,111,237,.25)}
+  .banner .b-name{font-size:20px;font-weight:700;margin-bottom:6px}
+  .banner .b-sub{font-size:13px;opacity:.85}
+  .banner .b-status{background:rgba(255,255,255,.18);border-radius:12px;padding:12px 18px;text-align:center}
+  .banner .b-status .n{font-size:22px;font-weight:700}
+  .banner .b-status .l{font-size:11px;opacity:.85}
+  .entry-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .entry{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px 14px;text-align:center}
+  .entry .e-ic{width:40px;height:40px;border-radius:12px;background:rgba(47,111,237,.18);color:#7ea8f7;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+  .entry .e-name{font-size:14px;font-weight:600;margin-bottom:4px;color:#fff}
+  .entry .e-desc{font-size:12px;color:#9fb0cc}
+
+  /* 数据区 */
+  .screen{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:18px;padding:24px;color:#fff}
+  .screen .s-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:16px}
+  .screen .s-card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px}
+  .screen .s-card .k{font-size:12px;color:#9fb0cc;margin-bottom:8px}
+  .screen .s-card .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  .screen .s-card .v small{font-size:11px;color:#9fb0cc;font-weight:400}
+  .screen .chart{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08)}
+  .screen .chart .c-title{color:#9fb0cc}
+  .info-grid{display:grid;grid-template-columns:1fr;gap:0;margin-bottom:16px}
+  .info-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .info-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:13px}
+  .info-grid > .info-row:last-child{border-bottom:none}
+  .info-two .info-row{border-bottom:1px solid rgba(255,255,255,.07)}
+  .info-row span{color:#9fb0cc}
+  .info-row b{font-weight:500;color:#fff}
+
+  .btn.sm{padding:8px 14px;font-size:13px;border-radius:9px}
+
+  /* 登录小浮层 */
+  .login-modal{position:fixed;inset:0;background:rgba(17,26,46,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .login-modal.open{display:flex}
+  .modal-box{background:var(--card);border-radius:16px;width:100%;max-width:330px;padding:26px;box-shadow:0 24px 60px rgba(8,20,50,.35)}
+  .modal-box h3{font-size:16px;margin-bottom:4px}
+  .modal-box p{color:var(--sub);font-size:12px;margin-bottom:18px}
+  .modal-box .row{display:flex;gap:10px;margin-top:14px}
+  .modal-box input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;outline:none}
+  .modal-box input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(47,111,237,.15)}
+  .login-err{color:var(--err);font-size:12px;min-height:16px;margin-top:10px}
+
+  /* 系统日志弹窗 */
+  .log-modal{position:fixed;inset:0;background:rgba(17,26,46,.5);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
+  .log-modal.open{display:flex}
+  .log-box{background:var(--card);border-radius:16px;width:100%;max-width:760px;max-height:80vh;display:flex;flex-direction:column;padding:22px;box-shadow:0 24px 60px rgba(8,20,50,.4)}
+  .log-box h3{font-size:16px;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between}
+  .log-box .hint{color:var(--sub);font-size:12px;margin-bottom:12px}
+  .log-box pre{flex:1;min-height:220px;overflow:auto;margin:0;padding:12px;background:#0e1626;color:#cfe0f5;border:1px solid var(--line);border-radius:10px;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+  .log-box .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+  .pill.clickable{cursor:pointer}
+  .pill.clickable:hover{filter:brightness(1.18)}
+
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px;font-weight:500}
+  .check-label{display:flex;align-items:center;font-size:14px;color:var(--text);font-weight:500;margin-bottom:0;cursor:pointer}
+  .check-label input[type=checkbox]{width:auto;flex:none;margin:0 8px 0 0;padding:0;border:none;box-shadow:none;accent-color:var(--brand)}
+  .check-label input[type=checkbox]:focus{box-shadow:none}
+  .field input,.field select{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:10px;outline:none;background:#fff;transition:border-color .15s,box-shadow .15s}
+  .field input:focus,.field select:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(47,111,237,.15)}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:11px 18px;border:none;border-radius:10px;
+    background:var(--brand);color:#fff;font-size:14px;font-weight:500;transition:background .15s}
+  .btn:hover{background:var(--brand-2)}
+  .btn.ghost{background:#fff;color:var(--brand);border:1px solid #cdddf7}
+  .btn.ghost:hover{background:var(--brand-soft)}
+  .btn.danger{background:var(--err)}
+  .btn.danger:hover{background:#b83535}
+  .btn.block{width:100%;justify-content:center}
+
+  /* ===== 主框架 ===== */
+  #app{display:none;min-height:100vh}
+  .side{position:fixed;left:0;top:0;bottom:0;width:216px;background:linear-gradient(180deg,var(--side) 0%,var(--side-2) 100%);
+    padding:22px 14px;display:flex;flex-direction:column;gap:4px}
+  .logo{display:flex;align-items:center;gap:11px;padding:0 10px 22px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:14px}
+  .logo .icon{width:36px;height:36px;border-radius:11px;background:var(--brand);display:flex;align-items:center;justify-content:center;flex:none}
+  .logo .name{color:#fff;font-weight:600;font-size:15px}
+  .logo .sub{color:#8fa0bd;font-size:11px}
+  .side nav{display:flex;flex-direction:column;gap:4px}
+  .side nav button{display:flex;align-items:center;gap:12px;padding:11px 12px;background:none;border:none;color:#b8c4da;
+    font-size:14px;border-radius:11px;text-align:left;transition:background .15s,color .15s}
+  .side nav button svg{flex:none;opacity:.85}
+  .side nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+  .side nav button.active{background:var(--brand);color:#fff}
+  .side nav button.active svg{opacity:1}
+  .side .foot{margin-top:auto;padding:12px 10px 0;font-size:11px;color:#7183a3;border-top:1px solid rgba(255,255,255,.08)}
+  .menu-btn{display:none;background:none;border:none;padding:8px;flex:none;cursor:pointer}
+
+  .main{margin-left:216px;padding:26px;max-width:920px}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}
+  .topbar h2{font-size:19px}
+  .topbar .meta{display:flex;align-items:center;gap:10px}
+  .online{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+  .online .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:18px;
+    box-shadow:0 2px 10px rgba(20,40,80,.05)}
+  .card h3{font-size:15px;margin-bottom:18px;display:flex;align-items:center;gap:8px}
+  .card h3::before{content:"";width:4px;height:15px;border-radius:3px;background:var(--brand)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .row{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+  .hint{font-size:12px;color:var(--sub);margin-top:12px}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:0 2px 10px rgba(20,40,80,.05)}
+  .stat .k{font-size:12px;color:var(--sub);margin-bottom:8px}
+  .stat .v{font-size:20px;font-weight:600}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:500}
+  .svc-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px dashed var(--line)}
+  .svc-row:last-child{border-bottom:none}
+  .svc-label{flex:none;min-width:38px;font-size:12px;font-weight:600}
+  .svc-info{flex:1;min-width:0;text-align:right;font-size:12px;color:#697789;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cnt{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--brand-soft);color:var(--brand);font-variant-numeric:tabular-nums;vertical-align:middle;margin-right:6px}
+  .band{display:inline-flex;align-items:center;padding:2px 8px;border-radius:7px;font-size:11px;font-weight:600;background:#eef2f8;color:#51617e;vertical-align:middle;margin-right:5px}
+  .band.b5{background:var(--ok-soft);color:var(--ok)}
+  .mini-track{display:inline-block;vertical-align:middle;width:56px;height:4px;background:#e8edf5;border-radius:2px;overflow:hidden;margin-right:8px}
+  .mini-track>div{height:100%;width:0;background:var(--brand);border-radius:2px;transition:width .3s}
+  .pill.on{background:var(--ok-soft);color:var(--ok)}
+  .pill.warn{background:var(--warn-soft);color:var(--warn)}
+  .pill.off{background:#fdecec;color:var(--err)}
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+
+  /* 客户端表格 */
+  .tbl-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--sub);font-weight:500;font-size:12px}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:8px;font-size:12px}
+  .tag.wired{background:var(--brand-soft);color:var(--brand)}
+  .tag.wifi{background:var(--ok-soft);color:var(--ok)}
+  .mac{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--sub);font-size:12px}
+
+  /* 速率 / 流量 */
+  .speed-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .speed{background:var(--bg);border-radius:12px;padding:16px}
+  .speed .k{font-size:12px;color:var(--sub);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  .speed .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+  .speed .v small{font-size:12px;color:var(--sub);font-weight:400;margin-left:4px}
+  .speed.down .v{color:var(--brand)}
+  .speed.up .v{color:var(--ok)}
+  .flow{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .flow .item{display:flex;justify-content:space-between;font-size:13px;padding:8px 0;border-bottom:1px dashed var(--line)}
+  .flow .item:last-child{border-bottom:none}
+  .flow .num{font-variant-numeric:tabular-nums;font-weight:500}
+
+  #toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#1b2430;color:#fff;
+    padding:11px 20px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+  #toast.show{opacity:1}
+
+  @media(max-width:760px){
+    /* 手机：顶栏只留 logo + 汉堡按钮，菜单点开竖向抽屉（图标+文字，与电脑端侧栏一致） */
+    .side{position:sticky;top:0;z-index:30;width:100%;height:auto;flex-direction:row;align-items:center;justify-content:space-between;padding:10px 14px;
+      background:linear-gradient(180deg,var(--side) 0%,var(--side-2) 100%);box-shadow:0 2px 10px rgba(10,20,50,.2)}
+    .logo{border-bottom:none;margin-bottom:0;padding:0}
+    .menu-btn{display:block}
+    .side nav{display:none;position:absolute;left:0;right:0;top:100%;flex-direction:column;gap:2px;padding:8px 12px 12px;
+      background:var(--side-2);border-radius:0 0 16px 16px;box-shadow:0 14px 28px rgba(8,20,50,.35)}
+    .side nav.open{display:flex}
+    .side nav button{width:100%}
+    .side .foot{display:none}
+    /* 手机端客户端表只留三列：设备名称 / IP 地址 / 端口（隐藏 MAC 后自动前移） */
+    .tbl-wrap th:nth-child(3),.tbl-wrap td:nth-child(3){display:none}
+    .main{margin-left:0;padding:16px}
+    .grid,.stat-grid,.hero-grid,.home-grid{grid-template-columns:1fr}
+    .chart-row{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 未登录：全屏状态看板 ===== -->
+<div id="login">
+  <div class="ov-wrap">
+    <div class="ov-top">
+      <div>
+        <h1>节点路由面板</h1>
+        <p>LENOVO NEWIFI MINI</p>
+      </div>
+      <div class="ov-actions">
+        <button class="btn sm ghost" onclick="openLogin()">管理员登录</button>
+      </div>
+    </div>
+
+    <div class="home-view active" id="home-main">
+      <!-- App 横幅 -->
+      <div class="banner">
+        <div>
+          <div class="b-name">节点路由器</div>
+          <div class="b-sub" id="loginWanIp">获取中…</div>
+        </div>
+        <div class="b-status"><div class="n" id="loginWifi" style="font-size:15px">—</div><div class="l">无线状态</div></div>
+      </div>
+
+      <!-- 只读信息看板 -->
+      <div class="screen" style="margin-top:16px">
+        <div class="info-grid">
+          <div class="info-row"><span>运行时长</span><b id="loginUptime">—</b></div>
+          <div class="info-two">
+            <div class="info-row"><span>CPU 负载</span><b id="loginLoad">—</b></div>
+            <div class="info-row"><span>内存占用</span><b id="loginMem">—</b></div>
+          </div>
+          <div class="info-row"><span>WiFi</span><b id="loginSsid">—</b></div>
+        </div>
+        <div class="s-grid">
+          <div class="s-card"><div class="k">下行速率</div><div class="v"><span id="loginDown">—</span><small id="loginDownUnit"> Mbps</small></div></div>
+          <div class="s-card"><div class="k">上行速率</div><div class="v"><span id="loginUp">—</span><small id="loginUpUnit"> Mbps</small></div></div>
+        </div>
+        <div class="chart-row">
+          <div class="chart">
+            <div class="c-head"><span class="c-title">下行趋势</span><span class="c-val" style="color:var(--brand)"><span id="chartDown">—</span> <small id="chartDownUnit" style="font-size:11px;color:#9fb0cc">Mbps</small></span></div>
+            <svg id="lineDown" viewBox="0 0 200 70" preserveAspectRatio="none"></svg>
+          </div>
+          <div class="chart">
+            <div class="c-head"><span class="c-title">上行趋势</span><span class="c-val" style="color:var(--ok)"><span id="chartUp">—</span> <small id="chartUpUnit" style="font-size:11px;color:#9fb0cc">Mbps</small></span></div>
+            <svg id="lineUp" viewBox="0 0 200 70" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+        <div class="bars" style="margin-top:16px">
+          <div class="bar">
+            <div class="b-head"><span style="color:#9fb0cc">累计下载</span><span id="loginFlowDown2">—</span></div>
+            <div class="track"><div class="fill" id="flowDownBar" style="width:0%;background:var(--brand)"></div></div>
+          </div>
+          <div class="bar">
+            <div class="b-head"><span style="color:#9fb0cc">累计上传</span><span id="loginFlowUp2">—</span></div>
+            <div class="track"><div class="fill" id="flowUpBar" style="width:0%;background:var(--ok)"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 登录小浮层 -->
+  <div class="login-modal" id="loginModal">
+    <div class="modal-box">
+      <h3>管理员登录</h3>
+      <p>登录后可修改网络与 WiFi 配置</p>
+      <input type="password" id="pwd" placeholder="密码" onkeydown="if(event.key==='Enter')doLogin()">
+      <div class="row">
+        <button class="btn" style="flex:1" onclick="doLogin()">登录</button>
+        <button class="btn ghost" onclick="closeLogin()">取消</button>
+      </div>
+      <div class="login-err" id="loginErr"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 主面板 ===== -->
+<div id="app">
+  <aside class="side">
+    <div class="logo">
+      <div class="icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+      </div>
+      <div>
+        <div class="name">节点路由面板</div>
+        <div class="sub">LENOVO NEWIFI MINI</div>
+      </div>
+    </div>
+    <nav id="nav">
+      <button data-view="status" class="active">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        运行状态
+      </button>
+      <button data-view="wan">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9S14.5 19.5 12 21c-2.5-1.5-3.5-4.5-3.5-9S9.5 5.5 12 3z"/></svg>
+        外网设置
+      </button>
+      <button data-view="lan">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 14v-3M12 14v-3M17 14v-3"/><rect x="8" y="4" width="8" height="5" rx="1.5"/></svg>
+        内网设置
+      </button>
+      <button data-view="wifi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+        无线设置
+      </button>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        系统设置
+      </button>
+    </nav>
+    <button class="menu-btn" onclick="toggleMenu()" aria-label="菜单">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <div class="foot" id="sideFw"></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <h2 id="viewTitle">运行状态</h2>
+      <div class="meta">
+        <span class="online" id="sysTime">—</span>
+        <button class="btn ghost" onclick="logout()">退出</button>
+      </div>
+    </div>
+
+    <!-- 状态 -->
+    <section class="view" id="view-status">
+      <div class="stat-grid">
+        <div class="stat"><div class="k">运行时长</div><div class="v" id="statUptime">—</div></div>
+        <div class="stat"><div class="k">内存占用</div><div class="v" id="statMem">—</div></div>
+        <div class="stat"><div class="k">CPU 负载</div><div class="v" id="statLoad">—</div></div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <h3>实时网速</h3>
+        <div class="speed-row">
+          <div class="speed down">
+            <div class="k">▼ 下行</div>
+            <div class="v"><span id="statDown">—</span><small id="statDownUnit">Mbps</small></div>
+          </div>
+          <div class="speed up">
+            <div class="k">▲ 上行</div>
+            <div class="v"><span id="statUp">—</span><small id="statUpUnit">Mbps</small></div>
+          </div>
+        </div>
+        <div class="flow">
+          <div class="item"><span>累计下载</span><span class="num" id="flowDown">—</span></div>
+          <div class="item"><span>累计上传</span><span class="num" id="flowUp">—</span></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <h3>服务状态</h3>
+        <div class="svc-row">
+          <span class="svc-label">外网</span>
+          <span class="pill" id="statWan" style="display:none"></span>
+          <span class="svc-info" id="statWanIp" style="font-family:ui-monospace,monospace"></span>
+        </div>
+        <div class="svc-row">
+          <span class="svc-label">内网</span>
+          <span class="pill" id="svcDhcp" style="display:none"></span>
+          <span class="svc-info"><span class="mini-track" id="svcDhcpTrack" style="display:none"><div id="svcDhcpBar"></div></span><span id="svcDhcpInfo"></span></span>
+        </div>
+        <div class="svc-row">
+          <span class="svc-label">无线</span>
+          <span class="pill" id="svcWifi" style="display:none"></span>
+          <span class="svc-info" id="svcWifiInfo"></span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <h3 id="clientTitle">已连接客户端（0）</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>设备名</th><th>IP 地址</th><th>MAC</th><th>端口</th></tr>
+            </thead>
+            <tbody id="clientRows">
+              <tr><td colspan="5" style="color:#697789">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- WAN -->
+    <section class="view" id="view-wan" style="display:none">
+      <div class="card">
+        <h3>连接方式</h3>
+        <div class="grid">
+          <div class="field">
+            <label>连接方式</label>
+            <select id="wanMode" onchange="wanModeToggle()">
+              <option value="dhcp">DHCP 自动获取</option>
+              <option value="static">静态 IP</option>
+              <option value="pppoe">PPPoE 拨号</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>MAC 地址</label>
+            <input id="wanMac" placeholder="默认">
+          </div>
+        </div>
+        <div class="grid" id="wanStatic" style="display:none">
+          <div class="field"><label>IP 地址</label><input id="wanIp"></div>
+          <div class="field"><label>子网掩码</label><input id="wanMask"></div>
+          <div class="field"><label>网关</label><input id="wanGw"></div>
+          <div class="field"><label>DNS</label><input id="wanDns"></div>
+        </div>
+        <div id="wanPppoe" style="display:none">
+          <div class="field"><label>宽带账号</label><input id="wanUser" placeholder="手机号 / 账号"></div>
+          <div class="field"><label>宽带密码</label><input id="wanPass" type="password" placeholder="宽带密码"></div>
+        </div>
+        <div class="row"><button class="btn" onclick="saveWan()">保存并应用</button>&nbsp;<span class="pill" id="wanRtStatus" style="display:none"></span></div>
+      </div>
+      <div class="card" style="margin-top:16px;display:none" id="wanV4Card">
+        <h3>当前状态 · IPv4</h3>
+        <div class="kv">
+          <div class="row"><dt>WAN IP</dt><dd id="wanRtIp" style="font-variant-numeric:tabular-nums">—</dd></div>
+          <div class="row" id="wanRtMaskRow"><dt>子网掩码</dt><dd id="wanRtMask" style="font-variant-numeric:tabular-nums">—</dd></div>
+          <div class="row"><dt>网关</dt><dd id="wanRtGw" style="font-variant-numeric:tabular-nums">—</dd></div>
+          <div class="row"><dt>DNS</dt><dd id="wanRtDns" style="font-variant-numeric:tabular-nums">—</dd></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;display:none" id="wanV6Card">
+        <h3>当前状态 · IPv6</h3>
+        <div class="kv">
+          <div class="row"><dt>地址</dt><dd id="wanRtIp6" style="font-variant-numeric:tabular-nums;word-break:break-all">—</dd></div>
+          <div class="row" id="wanRtIp6GwRow"><dt>网关</dt><dd id="wanRtIp6Gw" style="font-variant-numeric:tabular-nums;word-break:break-all">—</dd></div>
+          <div class="row" id="wanRtIp6DnsRow"><dt>DNS</dt><dd id="wanRtIp6Dns" style="font-variant-numeric:tabular-nums;word-break:break-all">—</dd></div>
+        </div>
+      </div>
+      <!-- WAN 端口映射（DNAT） -->
+      <div class="card" style="margin-top:16px">
+        <h3>端口映射 · WAN → 内网</h3>
+        <div id="portfwList"></div>
+        <div class="grid" style="margin-top:10px">
+          <div class="field"><label>备注</label><input id="pfName" placeholder="如：监控 / NAS"></div>
+          <div class="field"><label>协议</label><select id="pfProto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="both">TCP+UDP</option></select></div>
+          <div class="field"><label>外网端口</label><input id="pfExt" placeholder="如：8080" inputmode="numeric"></div>
+          <div class="field"><label>内网 IP</label><input id="pfIp" placeholder="如：192.168.2.100" inputmode="decimal"></div>
+          <div class="field"><label>内网端口</label><input id="pfInt" placeholder="如：80" inputmode="numeric"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn" onclick="savePortFw()">＋ 添加映射</button></div>
+      </div>
+    </section>
+
+    <!-- LAN -->
+    <section class="view" id="view-lan" style="display:none">
+      <div class="card">
+        <h3>IP 与 DHCP</h3>
+        <div class="grid">
+          <div class="field"><label>路由器 IP</label><input id="lanIp"></div>
+          <div class="field"><label>子网掩码</label><input id="lanMask"></div>
+        </div>
+        <div class="field" style="margin-top:16px">
+          <label class="check-label"><input type="checkbox" id="lanDhcp" checked> 启用 DHCP 自动分配地址</label>
+        </div>
+        <div class="grid">
+          <div class="field"><label>地址池起始</label><input id="lanStart"></div>
+          <div class="field"><label>地址池结束</label><input id="lanEnd"></div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="saveLan()">保存并应用</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- WiFi -->
+    <section class="view" id="view-wifi" style="display:none">
+      <div class="card">
+        <h3>无线网络</h3>
+        <div class="field">
+          <label class="check-label"><input type="checkbox" id="wifiEnable" onchange="wifiBandToggle()" checked> 启用无线</label>
+        </div>
+        <div id="wifi24Box">
+          <div class="field">
+            <label>WiFi 名称（SSID）</label>
+            <input id="wifiSsid" value="">
+          </div>
+          <div class="grid">
+            <div class="field"><label>加密方式</label>
+              <select id="wifiEnc" onchange="wifiEncToggle()"><option value="psk2">WPA2-PSK</option><option value="psk3">WPA3-PSK</option><option value="sae-mixed">WPA2/WPA3 混合</option><option value="none">开放（不推荐）</option></select>
+            </div>
+            <div class="field"><label>信道</label>
+              <select id="wifiChannel"><option value="auto">自动</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option></select>
+            </div>
+          </div>
+          <div class="field" id="wifiKeyBox">
+            <label>WiFi 密码</label>
+            <input id="wifiKey" type="password">
+          </div>
+        </div>
+
+        <div style="display:none"><div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);font-size:13px;font-weight:600">5GHz 无线</div>
+        <div id="wifi5No" class="hint" style="display:none">未检测到 5G 射频（radio1），以下设置不会生效。</div>
+        <div id="wifi5Box">
+          <div class="field">
+            <label class="check-label"><input type="checkbox" id="wifi5Enable" onchange="wifiBandToggle()" checked> 启用 5G</label>
+          </div>
+          <div id="wifi5Cfg">
+            <div class="field">
+              <label>SSID</label>
+              <input id="wifi5Ssid" value="">
+            </div>
+            <div class="grid">
+              <div class="field"><label>加密方式</label>
+                <select id="wifi5Enc" onchange="wifiEncToggle()"><option value="psk2">WPA2-PSK</option><option value="psk3">WPA3-PSK</option><option value="sae-mixed">WPA2/WPA3 混合</option><option value="none">开放（不推荐）</option></select>
+              </div>
+              <div class="field"><label>信道</label>
+                <select id="wifi5Channel"><option value="auto">自动</option><option value="36">36</option><option value="40">40</option><option value="44">44</option><option value="48">48</option><option value="52">52</option><option value="56">56</option><option value="60">60</option><option value="64">64</option><option value="100">100</option><option value="104">104</option><option value="108">108</option><option value="112">112</option><option value="116">116</option><option value="120">120</option><option value="124">124</option><option value="128">128</option><option value="132">132</option><option value="136">136</option><option value="140">140</option><option value="144">144</option><option value="149">149</option><option value="153">153</option><option value="157">157</option><option value="161">161</option><option value="165">165</option></select>
+              </div>
+            </div>
+            <div class="field" id="wifi5KeyBox">
+              <label>密码</label>
+              <input id="wifi5Key" type="password">
+            </div>
+          </div>
+        </div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="saveWifi()">保存并应用</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-system" style="display:none">
+      <div class="card">
+        <h3>系统信息</h3>
+        <div class="grid">
+          <div class="field"><label>设备型号</label><input readonly value="HAME A5 (A5-V11)"></div>
+          <div class="field"><label>处理器</label><input readonly value="RT5350"></div>
+          <div class="field"><label>运行内存</label><input readonly value="16 MB"></div>
+          <div class="field"><label>闪存</label><input readonly value="4 MB"></div>
+          <div class="field"><label>系统</label><input readonly id="sysOs" value=""></div>
+          <div class="field"><label>固件版本</label><input readonly id="sysFwVer" value="" style="cursor:default" onclick="fwTap()"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h3>管理员密码</h3>
+        <div class="grid">
+          <div class="field"><label>当前密码</label><input id="pwdCur" type="password" placeholder="输入当前密码"></div>
+          <div class="field"><label>新密码</label><input id="pwdNew" type="password" placeholder="设置新密码"></div>
+          <div class="field"><label>确认新密码</label><input id="pwdConfirm" type="password" placeholder="再次输入"></div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="changePassword()">修改密码</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;display:none" id="sshCard">
+        <h3>SSH 管理</h3>
+        <div class="grid">
+          <div class="field"><label>SSH 服务</label>
+            <select id="sshEnable"><option value="1">开启</option><option value="0">关闭</option></select>
+          </div>
+          <div class="field"><label>端口</label><input id="sshPort" placeholder="22"></div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="saveSSH()">保存 SSH 设置</button>
+        </div>
+        <div class="grid" style="margin-top:12px">
+          <div class="field"><label>新 root 密码</label><input id="sshPwdNew" type="password" placeholder="至少 6 位"></div>
+          <div class="field"><label>确认 root 密码</label><input id="sshPwdConfirm" type="password" placeholder="再次输入"></div>
+        </div>
+        <div class="row">
+          <button class="btn ghost" onclick="changeRootPassword()">修改 root 密码</button>
+        </div>
+        <div class="hint" id="sshHint">root 密码用于 SSH 登录；与上面的 Web 管理员密码相互独立。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h3>设备维护</h3>
+        <div class="grid">
+          <div class="field"><label>主机名</label><input id="sysHostname" maxlength="63" placeholder="路由器名称"></div>
+          <div class="field"><label>时区</label><input id="sysTz" value="Asia/Shanghai (UTC+8)" readonly></div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="saveHostname()">保存主机名</button>
+          <button class="btn ghost" onclick="rebootDevice()">重启设备</button>
+          <button class="btn ghost" onclick="factoryReset()">恢复出厂</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+
+<script>
+  const titles = {status:'运行状态', wan:'外网设置', lan:'内网设置', wifi:'无线设置', system:'系统设置'};
+  const $ = id => document.getElementById(id);
+
+  function toast(msg){
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'), 2200);
+  }
+  function setText(id, v){ const e=$(id); if(e) e.textContent=v; }
+  // 速率显示：<1 Mbps 换算成 KB/s（1 Mbps = 128 KB/s），避免小流量一直显示 0
+  function rateUnit(mbps){ return (Number(mbps)||0) < 1 ? 'KB/s' : 'Mbps'; }
+  function chartRate(mbps){
+    // 趋势图曲线以 Mbps 绘制，数值恒用 Mbps：小流量 3 位、<10 用 2 位、否则 1 位
+    const m=Number(mbps)||0;
+    return m.toFixed(m<1?3:(m<10?2:1));
+  }
+  function rateText(mbps){
+    const m=Number(mbps)||0;
+    if(m<1) return (m*128).toFixed(1);           // Mbps -> KB/s
+    return m.toFixed(m<10?2:1);                   // Mbps 保留 2/1 位
+  }
+  function setRate(ids, unitId, mbps){
+    const t=rateText(mbps);
+    ids.forEach(id=>setText(id,t));
+    setText(unitId, rateUnit(mbps)==='KB/s'?' KB/s':' Mbps');
+  }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function api(path, params){
+    try{
+      params = Object.assign({}, params||{});
+      // cookie 之外再用 localStorage 里的 sid 兜底，防止浏览器（尤其 Safari 对 IP 站点）丢 cookie 后被踢回登录
+      const sid = localStorage.getItem('panel_sid');
+      if(sid && !params.sid) params.sid = sid;
+      const q = new URLSearchParams(params).toString();
+      const r = await fetch(path + (q?'?'+q:''), {credentials:'same-origin'});
+      return await r.json();
+    }catch(e){ return {ok:false, msg:'请求失败：'+e.message}; }
+  }
+  function encForm(obj){
+    const s = Object.keys(obj).map(k=>k+'='+String(obj[k]).replace(/[\r\n]+/g,' ')).join('\n');
+    return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  async function write(action, data){
+    const r = await api('cgi-bin/config.sh', {a:action, d:encForm(data)});
+    toast(r.msg || (r.ok?'已保存':(r.msg||'操作失败')));
+    return r;
+  }
+
+  function showApp(){
+    $('login').style.display='none';
+    $('app').style.display='block';
+    loadAll();
+  }
+  function openLogin(){
+    $('loginModal').classList.add('open'); $('pwd').focus();
+  }
+  function closeLogin(){
+    $('loginModal').classList.remove('open'); $('loginErr').textContent='';
+  }
+  async function doLogin(){
+    const p = $('pwd').value.trim();
+    if(!p){ $('loginErr').textContent='密码不能为空'; return; }
+    const r = await api('cgi-bin/auth.sh', {a:'login', d:encForm({pwd:p})});
+    if(r.ok){
+      if(r.sid) localStorage.setItem('panel_sid', r.sid);
+      $('loginErr').textContent=''; closeLogin(); $('pwd').value=''; showApp();
+    }
+    else $('loginErr').textContent = r.msg || '登录失败';
+  }
+  async function logout(){
+    await api('cgi-bin/auth.sh', {a:'logout'});
+    localStorage.removeItem('panel_sid');
+    $('app').style.display='none'; $('login').style.display='block';
+    curView='status';   // 回到登录页：恢复慢数据（SSID pill）轮询
+    refreshSlow();
+  }
+
+  function toggleMenu(){ $('nav').classList.toggle('open'); }
+
+  document.getElementById('nav').addEventListener('click', e=>{
+    const btn = e.target.closest('button'); if(!btn) return;
+    document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const v = btn.dataset.view;
+    document.querySelectorAll('.view').forEach(s=>s.style.display='none');
+    $('view-'+v).style.display = 'block';
+    $('viewTitle').textContent = titles[v];
+    $('nav').classList.remove('open');   // 手机端：选中后收起抽屉
+    curView = v;
+    if(v==='status'){ refreshQuick(); refreshSlow(); }   // 回到主页立即刷一轮
+    if(v==='wan') loadWan();
+    if(v==='lan') loadLan();
+    if(v==='wifi') loadWifi();
+    if(v==='system'){ loadHostname(); }
+  });
+
+  function wanModeToggle(){
+    const m = $('wanMode').value;
+    $('wanStatic').style.display = m==='static'?'grid':'none';
+    $('wanPppoe').style.display = m==='pppoe'?'block':'none';
+  }
+
+  function fmtUptime(s){
+    const d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+    return (d?d+' 天 ':'')+h+' 小时 '+m+' 分';
+  }
+  function pill(el, on, yes, no){
+    if(!el) return;
+    el.className='pill '+(on?'on':'off'); el.textContent=on?yes:no;
+  }
+  function drawLine(svgId, hist, color){
+    const svg=$(svgId); if(!svg||hist.length<2) return;
+    const W=200,H=70,max=Math.max.apply(null,hist)*1.1||1;
+    const pts=hist.map((v,i)=>((i/(hist.length-1))*W)+','+(H-(v/max)*(H-10)-5).toFixed(1)).join(' ');
+    svg.innerHTML='<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  }
+  let curView='status';   // 当前所在页；慢轮询只在主页时跑
+  // 快数据（2 个定时器拆分，见 status.sh 头部注释）：
+  //   快 ~50ms（/proc + WAN + 速率）1s 一拉；慢 ~400ms（客户端/SSID）30s 一拉
+  async function refreshQuick(){
+    const s = await api('cgi-bin/status.sh');
+    if(!s || s.uptime===undefined) return;
+    const uptime=fmtUptime(s.uptime);
+    const mem=((s.mem_total-s.mem_avail)/1024).toFixed(1)+' / '+(s.mem_total/1024).toFixed(0)+' MB';
+    ['loginUptime','statUptime'].forEach(id=>setText(id,uptime));
+    ['loginLoad','statLoad'].forEach(id=>setText(id,s.load));
+    setText('sysTime', s.time || '—');
+    ['loginMem','statMem'].forEach(id=>setText(id,mem));
+    setText('loginWanIp', s.wan_ip);
+    // 速率自适应单位：<1 Mbps 用 KB/s，否则 Mbps。后端给的是 Mbps(3位小数)。
+    // 趋势图曲线始终以 Mbps 绘制，故 chartDown/chartUp 保持 Mbps 数值与标签不变；
+    // 只有 s-card 的当前值（login/stat）按大小切单位。
+    setRate(['loginDown','statDown'], 'loginDownUnit', s.down);
+    setRate(['loginUp','statUp'], 'loginUpUnit', s.up);
+    setText('statDownUnit', rateUnit(s.down));
+    setText('statUpUnit', rateUnit(s.up));
+    // 趋势卡片数值：与曲线一致恒用 Mbps（单位标签静态 Mbps 不动）
+    setText('chartDown', chartRate(s.down));
+    setText('chartUp', chartRate(s.up));
+    ['loginFlowDown2','flowDown'].forEach(id=>setText(id,s.flow_down+' GB'));
+    ['loginFlowUp2','flowUp'].forEach(id=>setText(id,s.flow_up+' GB'));
+    // 进度条按累计流量对数刻度绘制（1MB→约8%，1GB→约83%，10GB→满），不再写死百分比
+    const flowPct = gb => Math.min(100, Math.max(0, (Math.log10(gb*1024*1024+1)/Math.log10(10*1024*1024))*100));
+    if($('flowDownBar')) $('flowDownBar').style.width = flowPct(s.flow_down).toFixed(1)+'%';
+    if($('flowUpBar')) $('flowUpBar').style.width = flowPct(s.flow_up).toFixed(1)+'%';
+    const wanOn = s.wan_ip && s.wan_ip!=='未获取';
+    // 外网行：连接显示「已连接」，未连接显示灰色「未连接」（v6 在则附上）
+    if(wanOn){
+      $('statWan').style.display='';
+      pill($('statWan'), true, '已连接','');
+      setText('statWanIp', s.wan_ip + (s.wan_ip6 ? ' · ' + s.wan_ip6 : ''));
+    } else {
+      $('statWan').style.display='';
+      pill($('statWan'), false, '已连接','未连接');
+      setText('statWanIp', s.wan_ip6 || '未连接');
+    }
+    // 服务状态 pill：状态位是读文件/proc 的廉价查询，跟随快接口 1s 刷新（明细在慢接口）
+    setText('loginWifi', s.wifi==='on'?'已开启':'已关闭');
+    $('svcDhcp').style.display='';
+    pill($('svcDhcp'), s.dhcp==='on', '运行中','已停止');
+    $('svcWifi').style.display='';
+    pill($('svcWifi'), s.wifi==='on', '已开启','已关闭');
+    downHist.push(Number(s.down)); upHist.push(Number(s.up));
+    if(downHist.length>20) downHist.shift();
+    if(upHist.length>20) upHist.shift();
+    drawLine('lineDown',downHist,'#2f6fed');
+    drawLine('lineUp',upHist,'#159a6c');
+  }
+  async function refreshSlow(){
+    if(curView!=='status') return;   // 登录页也是 status 视图，慢数据（SSID）登录页要显示
+    const s = await api('cgi-bin/status.sh', {m:'slow'});
+    if(!s || s.ssid_24===undefined) return;
+    // 双频 SSID：关闭的频段不显示；不同就都显示，相同或单频只显示一个
+    const lg24=s.ssid_24||'', lg5=s.ssid_5||'';
+    const lg=[];
+    if(lg24 && lg24!=='未配置' && s.ssid24_on!==0) lg.push(lg24);
+    if(lg5 && lg5!==lg24 && lg5!=='未配置' && s.ssid5_on!==0) lg.push(lg5);
+    setText('loginSsid', lg.join(' / ')||'未配置');
+    // pill 已由快接口刷新，这里只刷明细
+    const dhcpTotal=s.dhcp_total||150, dhcpUsed=s.dhcp_used||0;
+    const dhcpPct=dhcpTotal?Math.min(100,Math.round(dhcpUsed/dhcpTotal*100)):0;
+    setText('svcDhcpInfo','已分配 '+dhcpUsed+' / '+dhcpTotal);
+    $('svcDhcpBar').style.width=dhcpPct+'%';
+    if($('svcDhcpTrack')) $('svcDhcpTrack').style.display='';
+    const s24=s.ssid_24||'', s5=s.ssid_5||'';
+    // 服务状态卡不显示频段标识；关闭的频段不显示，双频 SSID 相同只显示一个，不同则 2.4G 在前
+    const wparts=[];
+    if(s24 && s24!=='未配置' && s.ssid24_on!==0) wparts.push(esc(s24));
+    if(s5 && s5!==s24 && s5!=='未配置' && s.ssid5_on!==0) wparts.push(esc(s5));
+    $('svcWifiInfo').innerHTML='<span class="cnt">'+(s.wifi_clients||0)+' 台</span>'+(wparts.join(' / ')||'未配置');
+    const rows=(s.clients||[]).map(c=>{
+      // 端口列只显示接口标识：有线=LANx，无线=频段（2.4G/5G），不显示 SSID
+      const port=(c.kind==='wifi')
+        ? (c.band?'<span class="band'+(c.band==='5G'?' b5':'')+'">'+esc(c.band)+'</span>':'<span class="band">无线</span>')
+        : '<span class="tag wired">'+esc(c.port)+'</span>';
+      return '<tr><td>'+esc(c.name)+'</td><td style="font-variant-numeric:tabular-nums">'+esc(c.ip)+'</td><td class="mac">'+esc(c.mac)+'</td><td>'+port+'</td></tr>';
+    }).join('');
+    $('clientRows').innerHTML=rows||'<tr><td colspan="4" style="color:#697789">暂无客户端</td></tr>';
+    setText('clientTitle','已连接客户端（'+(s.clients||[]).length+'）');
+  }
+
+  function prefixToMask(p){
+    p=parseInt(p,10); if(isNaN(p)||p<0||p>32) return '';
+    let m=''; for(let i=0;i<4;i++){ const b=Math.max(0,Math.min(8,p-i*8)); m+=(i?'.':'')+(b===0?0:(256-Math.pow(2,8-b))); }
+    return m;
+  }
+  async function loadWan(){
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'wan'});
+    if(!r.ok) return;
+    // v4 状态：连接显示「已连接」，未连接显示灰色「未连接」（不显示占位符）；
+    // 未连接时 IPv4 明细卡不显示
+    if(r.rt_status){
+      $('wanRtStatus').style.display=''; pill($('wanRtStatus'), true, '已连接','');
+      $('wanV4Card').style.display='';
+    } else {
+      $('wanRtStatus').style.display=''; pill($('wanRtStatus'), false, '已连接','未连接');
+      $('wanV4Card').style.display='none';
+    }
+    $('wanRtIp').textContent=r.rt_ip||'—';
+    const m=prefixToMask(r.rt_mask);
+    if(m){ $('wanRtMaskRow').style.display=''; $('wanRtMask').textContent=m; }
+    else { $('wanRtMaskRow').style.display='none'; }
+    $('wanRtGw').textContent=r.rt_gw||'—';
+    $('wanRtDns').textContent=r.rt_dns||'—';
+    // IPv6 独立卡片：没有任何 v6 信息整卡隐藏；网关/DNS 没有则隐藏对应行
+    const v6any = r.rt_ip6 || r.rt_ip6_gw || r.rt_ip6_dns;
+    if(v6any){
+      $('wanV6Card').style.display='';
+      $('wanRtIp6').textContent=r.rt_ip6||'—';
+      if(r.rt_ip6_gw){ $('wanRtIp6GwRow').style.display=''; $('wanRtIp6Gw').textContent=r.rt_ip6_gw; } else $('wanRtIp6GwRow').style.display='none';
+      if(r.rt_ip6_dns){ $('wanRtIp6DnsRow').style.display=''; $('wanRtIp6Dns').textContent=r.rt_ip6_dns; } else $('wanRtIp6DnsRow').style.display='none';
+    } else { $('wanV6Card').style.display='none'; }
+    $('wanMode').value=r.mode; wanModeToggle();
+    $('wanIp').value=r.ip||''; $('wanMask').value=r.mask||'';
+    $('wanGw').value=r.gw||''; $('wanDns').value=r.dns||'';
+    $('wanUser').value=r.user||'';
+    // MAC：克隆过显示克隆值，没克隆显示实际默认 MAC；改回默认值视为未克隆
+    wanDefaultMac=(r.rt_mac||'').toUpperCase();
+    $('wanMac').value=(r.mac||'').toUpperCase()||wanDefaultMac;
+    $('wanMac').placeholder=wanDefaultMac;
+    loadPortFw();
+  }
+  // ===== WAN 端口映射（DNAT）=====
+  async function loadPortFw(){
+    const box=$('portfwList'); if(!box) return;
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'portfw'});
+    if(!r.ok || !r.rules || !r.rules.length){ box.innerHTML='<div class="hint">暂无映射规则。</div>'; return; }
+    box.innerHTML=r.rules.map(x=>{
+      const proto=x.proto==='both'?'TCP+UDP':x.proto.toUpperCase();
+      return '<div class="row" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;align-items:center">'
+        +'<span class="pill '+(x.enabled?'on':'off')+'">'+esc(proto)+'</span>'
+        +'<span style="flex:1"><b>'+esc(x.name||'—')+'</b><br><span class="hint">WAN '+esc(x.ext)+' → '+esc(x.ip)+':'+esc(x.int)+'</span></span>'
+        +'<button class="btn ghost" onclick="delPortFw('+esc(x.id)+')">删除</button></div>';
+    }).join('');
+  }
+  async function savePortFw(){
+    const d={op:'add',name:$('pfName').value.trim(),proto:$('pfProto').value,
+      ext:$('pfExt').value.trim(),ip:$('pfIp').value.trim(),int:$('pfInt').value.trim()};
+    if(!d.ext||!d.ip||!d.int){ toast('请填写外网端口、内网 IP 和内网端口'); return; }
+    const r=await write('set_portfw',d);
+    if(r.ok){ $('pfName').value=''; $('pfExt').value=''; $('pfIp').value=''; $('pfInt').value=''; loadPortFw(); }
+  }
+  async function delPortFw(id){
+    const r=await write('set_portfw',{op:'del',id:String(id)});
+    if(r.ok) loadPortFw();
+  }
+  let wanDefaultMac='';
+  function saveWan(){
+    const mode=$('wanMode').value;
+    const macIn=$('wanMac').value.trim().toUpperCase();
+    const d={mode:mode,mac:(macIn && macIn!==wanDefaultMac)?macIn:''};
+    if(mode==='static'){ d.ip=$('wanIp').value; d.mask=$('wanMask').value; d.gw=$('wanGw').value; d.dns=$('wanDns').value; }
+    if(mode==='pppoe'){ d.user=$('wanUser').value; d.pass=$('wanPass').value; }
+    write('set_wan',d);
+  }
+  async function loadLan(){
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'lan'});
+    if(!r.ok) return;
+    $('lanIp').value=r.ip; $('lanMask').value=r.mask;
+    $('lanDhcp').checked=!!r.dhcp; $('lanStart').value=r.start; $('lanEnd').value=r.end;
+  }
+  function saveLan(){
+    write('set_lan',{ip:$('lanIp').value,mask:$('lanMask').value,dhcp:$('lanDhcp').checked?1:0,start:$('lanStart').value,end:$('lanEnd').value});
+  }
+  function setSelect(id,v){
+    const el=$(id); if(!el) return;
+    v=String(v||'auto');
+    if(!Array.from(el.options).some(o=>o.value===v)){
+      const o=document.createElement('option'); o.value=v; o.textContent=v+'（当前）'; el.appendChild(o);
+    }
+    el.value=v;
+  }
+  function wifiEncToggle(){
+    if($('wifiKeyBox')) $('wifiKeyBox').style.display = $('wifiEnc').value==='none' ? 'none' : '';
+    if($('wifi5KeyBox')) $('wifi5KeyBox').style.display = $('wifi5Enc').value==='none' ? 'none' : '';
+  }
+  function wifiBandToggle(){
+    // 关闭某个频段：无线设置页直接隐藏该频段的全部配置项
+    if($('wifi24Box')) $('wifi24Box').style.display = $('wifiEnable').checked ? '' : 'none';
+    if($('wifi5Cfg')) $('wifi5Cfg').style.display = $('wifi5Enable').checked ? '' : 'none';
+  }
+  async function loadWifi(){
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'wifi'});
+    if(!r.ok) return;
+    $('wifiEnable').checked=!!r.enable; $('wifiSsid').value=r.ssid;
+    $('wifiKey').value=r.key||''; setSelect('wifiEnc',r.enc||'psk2');
+    setSelect('wifiChannel',r.channel||'auto');
+    wifiEncToggle(); wifiBandToggle();
+    const has5=!!r.r5present;
+    $('wifi5Box').style.display=has5?'block':'none';
+    $('wifi5No').style.display=has5?'none':'block';
+    $('wifi5Enable').checked=r.r5enable!==0;
+    $('wifi5Ssid').value=r.r5ssid||'';
+    $('wifi5Key').value=r.r5key||'';
+    setSelect('wifi5Enc',r.r5enc||'psk2');
+    setSelect('wifi5Channel',r.r5channel||'auto');
+  }
+  function saveWifi(){
+    write('set_wifi',{
+      enable:$('wifiEnable').checked?1:0,ssid:$('wifiSsid').value,key:$('wifiKey').value,
+      enc:$('wifiEnc').value,channel:$('wifiChannel').value,
+      r5_enable:$('wifi5Enable').checked?1:0,r5_ssid:$('wifi5Ssid').value,
+      r5_key:$('wifi5Key').value,r5_enc:$('wifi5Enc').value,r5_channel:$('wifi5Channel').value
+    });
+  }
+  async function changePassword(){
+    const r=await write('set_password',{cur:$('pwdCur').value,new:$('pwdNew').value,confirm:$('pwdConfirm').value});
+    if(r.ok){ $('pwdCur').value=''; $('pwdNew').value=''; $('pwdConfirm').value=''; }
+  }
+  async function loadSSH(){
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'ssh'});
+    if(!r.ok) return;
+    $('sshEnable').value=r.enable?'1':'0';
+    $('sshPort').value=r.port||'22';
+    $('sshHint').textContent = r.password_set
+      ? 'root 密码已设置；SSH 登录密码与 Web 管理员密码相互独立。'
+      : '⚠ root 密码为空，任何人都可无密码登录！请立即设置。';
+  }
+  async function saveSSH(){
+    const r=await write('set_ssh',{enable:$('sshEnable').value,port:$('sshPort').value});
+    if(r.ok) loadSSH();
+  }
+  async function changeRootPassword(){
+    const r=await write('set_root_password',{new:$('sshPwdNew').value,confirm:$('sshPwdConfirm').value});
+    if(r.ok){ $('sshPwdNew').value=''; $('sshPwdConfirm').value=''; loadSSH(); }
+  }
+  function saveTz(){ write('set_tz',{}); }
+  async function loadHostname(){
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'system'});
+    if(r.ok){
+      $('sysHostname').value=r.hostname||'';
+      $('sysFwVer').value=r.fw||'';
+      $('sysOs').value='NodeOS 21.02'+(r.kernel?(' · '+r.kernel):'');
+      setText('sideFw', r.fw?('固件 '+r.fw):'');
+    }
+  }
+  let fwTaps=0, fwTimer=null;
+  function fwTap(){
+    fwTaps++;
+    clearTimeout(fwTimer); fwTimer=setTimeout(()=>{ fwTaps=0; },2000);
+    if(fwTaps>=5){
+      fwTaps=0;
+      const c=$('sshCard');
+      if(c.style.display==='none'){ c.style.display=''; loadSSH(); toast('已开启 SSH 设置'); }
+    }
+  }
+  async function saveHostname(){
+    const hn=$('sysHostname').value.trim();
+    if(!hn){ toast('主机名不能为空'); return; }
+    const r=await write('set_hostname',{hostname:hn});
+    if(r.ok) loadHostname();
+  }
+  function rebootDevice(){ if(confirm('确定重启设备？')) write('reboot',{}); }
+  function factoryReset(){ if(confirm('恢复出厂会清空全部配置，确定继续？')) write('factory',{}); }
+  // 主页数据：快/慢双接口（见 refreshQuick/refreshSlow 注释）；设置页数据切到对应页时按需加载（见 nav click）
+  function loadAll(){ refreshQuick(); refreshSlow(); loadHostname(); }
+
+  (async ()=>{
+    const r=await api('cgi-bin/auth.sh',{a:'check'});
+    if(r.ok) showApp();
+    refreshQuick(); refreshSlow();
+    setInterval(refreshQuick, 1000);   // 快 ~50ms，1s 一拉
+    setInterval(refreshSlow, 30000);   // 慢 ~400ms，30s 一拉
+  })();
+</script>
+</body>
+</html>

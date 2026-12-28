@@ -1,0 +1,16 @@
+#!/bin/sh
+# 时区设为北京时间（面板顶栏"系统时间"显示用）
+uci -q set system.@system[0].timezone='CST-8'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q commit system
+
+# sysntpd 提前到 S30：网络建立之后启动；NTP 服务器加纯 IP 223.5.5.5，
+# 避免开机 DNS 未就绪时 busybox ntpd 解析域名失败直接退出。
+if [ -f /etc/init.d/sysntpd ]; then
+  sed -i 's/^START=98$/START=30/' /etc/init.d/sysntpd
+  /etc/init.d/sysntpd disable
+  /etc/init.d/sysntpd enable
+fi
+uci -q add_list system.ntp.server='223.5.5.5'
+
+exit 0

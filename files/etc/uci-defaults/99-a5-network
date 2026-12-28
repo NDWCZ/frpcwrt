@@ -1,0 +1,28 @@
+#!/bin/sh
+# A5-V11 首次启动网络固化（只执行一次，之后面板里的修改不会被覆盖）：
+#   板载单网口 eth0.2 = WAN（DHCP）
+#   USB 网卡 eth1 + 2.4G WiFi = LAN（br-lan，192.168.8.250/24）
+#   DHCP 池 9 - 99（limit=91）
+#   主机名 NodeOS-A5
+uci -q set network.wan.device='eth0.2'
+uci -q set network.wan.proto='dhcp'
+uci -q set network.lan.ipaddr='192.168.8.250'
+uci -q set network.lan.netmask='255.255.255.0'
+# USB 网卡插入后由 /etc/hotplug.d/net/99-a5-usb-lan 自动加入 br-lan；
+# 开机时已枚举的 USB 网卡也在这里补挂一次
+for ifn in /sys/class/net/eth[1-9]; do
+  [ -e "$ifn" ] || continue
+  n=${ifn##*/}
+  case "$n" in eth0*) continue ;; esac
+  brctl addif br-lan "$n" 2>/dev/null || true
+done
+uci -q commit network
+
+uci -q set dhcp.lan.start=9
+uci -q set dhcp.lan.limit=91
+uci -q commit dhcp
+
+uci -q set system.@system[0].hostname='NodeOS-A5'
+uci -q commit system
+
+exit 0

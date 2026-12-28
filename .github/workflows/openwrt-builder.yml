@@ -1,0 +1,145 @@
+# 基于 P3TERX/Actions-OpenWrt 模板裁剪
+# 目标：OpenWrt 21.02.7 / ramips-rt305x / HAME A5-V11 / 无 LuCI / 无 frpc / 自带网页面板
+name: Build OpenWrt 21.02 for HAME A5-V11
+
+on:
+  workflow_dispatch:
+
+env:
+  REPO_URL: https://github.com/openwrt/openwrt
+  REPO_BRANCH: v21.02.7
+  CONFIG_FILE: config/a5-v11-rt305x.config
+  DIY_P1_SH: diy-part1.sh
+  DIY_P2_SH: diy-part2.sh
+  A5_VARIANT: v22.4
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialization environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+            build-essential bzip2 ccache cmake cpio curl device-tree-compiler \
+            fastjar flex gawk gettext git gperf help2man intltool \
+            libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev \
+            libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev \
+            libpython3-dev libreadline-dev libssl-dev libtool libz-dev \
+            msmtp ninja-build patch pkgconf python3 python3-pyelftools \
+            python3-setuptools rsync scons squashfs-tools subversion swig \
+            texinfo uglifyjs unzip wget xmlto xxd zlib1g-dev
+          sudo -E apt-get -qq clean
+          sudo timedatectl set-timezone "$TZ"
+          sudo mkdir -p /workdir
+          sudo chown "$USER:$GROUPS" /workdir
+
+      - name: Clone source code
+        working-directory: /workdir
+        run: |
+          git clone --depth 1 "$REPO_URL" -b "$REPO_BRANCH" openwrt
+          ln -sfn /workdir/openwrt "$GITHUB_WORKSPACE/openwrt"
+          echo "源码：$(git -C openwrt describe --tags --always)"
+
+      - name: Run diy-part1.sh (feeds 预处理)
+        run: |
+          chmod +x "$DIY_P1_SH"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_P1_SH"
+
+      - name: Update feeds
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Cache dl (源码包)
+        uses: actions/cache@v4
+        with:
+          path: /workdir/openwrt/dl
+          key: a5-dl-${{ github.run_id }}
+          restore-keys: |
+            a5-dl-
+
+      - name: Cache toolchain (交叉编译工具链)
+        uses: actions/cache@v4
+        with:
+          path: |
+            /workdir/openwrt/staging_dir/toolchain-*
+            /workdir/openwrt/staging_dir/host*
+          key: a5-toolchain-${{ github.run_id }}
+          restore-keys: |
+            a5-toolchain-
+
+      - name: Load config, panel files and run diy-part2.sh
+        run: |
+          cp "$GITHUB_WORKSPACE/$CONFIG_FILE" openwrt/.config
+          mkdir -p openwrt/files
+          cp -a "$GITHUB_WORKSPACE/files/." openwrt/files/
+          chmod +x "$DIY_P2_SH"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_P2_SH"
+
+      - name: Download dependencies
+        run: |
+          cd openwrt
+          make defconfig
+          echo "=== 校验目标设备（必须是 A5-V11）==="
+          grep 'CONFIG_TARGET_ramips_rt305x_DEVICE_' .config || true
+          grep -q '^CONFIG_TARGET_ramips_rt305x_DEVICE_unbranded_a5-v11=y$' .config || {
+            echo "::error::设备选择错误！.config 里没有 unbranded_a5-v11，实际选中的是："
+            grep 'CONFIG_TARGET_ramips_rt305x_DEVICE_.*=y' .config || true
+            exit 1
+          }
+          echo "设备校验通过：unbranded_a5-v11"
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+
+      - name: Compile firmware
+        id: compile
+        run: |
+          cd openwrt
+          echo "$(nproc) threads"
+          make -j"$(nproc)" || make -j1 || make -j1 V=s
+          echo "status=success" >> "$GITHUB_OUTPUT"
+
+      - name: Verify firmware size
+        if: steps.compile.outputs.status == 'success'
+        run: |
+          cd openwrt/bin/targets/ramips/rt305x
+          echo "=== 编译产物列表 ==="
+          ls -lh
+          BIN=$(ls -1 *squashfs-sysupgrade.bin 2>/dev/null | head -n1)
+          test -n "$BIN" || { echo "::error::未找到 sysupgrade 固件"; exit 1; }
+          echo "::notice::实际固件文件名: $BIN"
+          case "$BIN" in
+            *unbranded_a5-v11*) echo "::notice::设备名校验通过：A5-V11 固件" ;;
+            *) echo "::error::产物设备名不对：$BIN"; exit 1 ;;
+          esac
+          SIZE=$(stat -c%s "$BIN")
+          echo "固件大小：$SIZE bytes / 上限 3865600 bytes (3776k)"
+          test "$SIZE" -le 3865600 || { echo "::error::固件超过 A5-V11 4M Flash 上限，请裁剪 .config"; exit 1; }
+
+      - name: Organize files
+        id: organize
+        if: steps.compile.outputs.status == 'success' && !cancelled()
+        run: |
+          cd openwrt/bin/targets/ramips/rt305x
+          rm -rf packages
+          echo "FIRMWARE=$PWD" >> "$GITHUB_ENV"
+          echo "status=success" >> "$GITHUB_OUTPUT"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        if: steps.organize.outputs.status == 'success' && !cancelled()
+        with:
+          name: A5-V11-21.02-firmware
+          path: ${{ env.FIRMWARE }}/*
+          retention-days: 30

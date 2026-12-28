@@ -1,0 +1,19 @@
+#!/bin/sh
+# U盘自动挂载：直接 uci 覆盖 anon_mount=1（block-mount 会生成默认 fstab，
+# 只在文件不存在时才写的守卫会被默认文件挡掉，开关永远不生效）。
+uci -q get fstab.@global[0].anon_mount >/dev/null 2>&1 || {
+  uci -q add fstab global
+}
+uci -q set fstab.@global[0].anon_mount='1'
+uci -q set fstab.@global[0].auto_mount='1'
+uci -q commit fstab
+
+# A5-V11 USB 供电兜底：DTS 的 gpio-export 节点已把 gpio0 7(usb) 与
+# gpio0 12(root_hub) 默认拉高，未导出时手动导出并置高，确保 USB 口有电。
+for g in 7 12; do
+  [ -d "/sys/class/gpio/gpio$g" ] || echo "$g" > /sys/class/gpio/export 2>/dev/null
+  echo out > "/sys/class/gpio/gpio$g/direction" 2>/dev/null
+  echo 1 > "/sys/class/gpio/gpio$g/value" 2>/dev/null
+done
+
+exit 0

@@ -1,0 +1,11 @@
+#!/bin/sh
+# USB 网卡热插拔：自动加入 br-lan（与 2.4G WiFi 同属 LAN）
+# 只处理 eth1+（板载 eth0/eth0.1/eth0.2 不动），避免把 WAN 口加进 LAN 桥。
+case "$INTERFACE" in
+  eth0|eth0.*|br-*|lo|wlan*) exit 0 ;;
+  eth*) ;;
+  *) exit 0 ;;
+esac
+[ -d /sys/class/net/br-lan ] || exit 0
+ip link set "$INTERFACE" master br-lan 2>/dev/null || brctl addif br-lan "$INTERFACE" 2>/dev/null || true
+exit 0
