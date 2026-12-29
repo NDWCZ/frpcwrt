@@ -484,6 +484,30 @@
         </div>
         <div class="row" style="margin-top:8px"><button class="btn" onclick="savePortFw()">＋ 添加映射</button></div>
       </div>
+      <!-- 加密 DNS（DoH / DoT） -->
+      <div class="card" style="margin-top:16px">
+        <h3>加密 DNS · DoH / DoT</h3>
+        <div class="grid" style="margin-top:10px">
+          <div class="field"><label>模式</label><select id="encMode" onchange="encModeToggle()">
+            <option value="both">DoH + DoT 双活（推荐）</option>
+            <option value="doh">仅 DoH</option>
+            <option value="dot">仅 DoT</option>
+            <option value="off">关闭（使用运营商 DNS）</option>
+          </select></div>
+          <div class="field"><label>上游服务</label><select id="encProv" onchange="encProvToggle()">
+            <option value="tencent">腾讯 DNSPod</option>
+            <option value="aliyun">阿里 AliDNS</option>
+            <option value="cloudflare">Cloudflare</option>
+            <option value="adguard">AdGuard</option>
+            <option value="custom">自定义 DoH</option>
+          </select></div>
+        </div>
+        <div class="field" id="encCustomRow" style="display:none"><label>自定义 DoH 地址</label><input id="encDohUrl" placeholder="https://doh.pub/dns-query"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" onclick="saveEncDns()">保存并应用</button>
+          <span class="hint" id="encState">—</span>
+        </div>
+      </div>
     </section>
 
     <!-- LAN -->
@@ -945,6 +969,30 @@
     $('wanMac').value=(r.mac||'').toUpperCase()||wanDefaultMac;
     $('wanMac').placeholder=wanDefaultMac;
     loadPortFw();
+    loadEncDns();
+  }
+  // ===== 加密 DNS（DoH / DoT）=====
+  function encModeToggle(){
+    $('encProv').disabled = ($('encMode').value==='off');
+    encProvToggle();
+  }
+  function encProvToggle(){
+    $('encCustomRow').style.display = ($('encProv').value==='custom' && $('encMode').value!=='off') ? '' : 'none';
+    if($('encMode').value==='dot' && $('encProv').value==='custom') $('encMode').value='doh';
+  }
+  async function loadEncDns(){
+    const r=await api('cgi-bin/config.sh',{a:'get',s:'encdns'});
+    if(!r.ok) return;
+    $('encMode').value=r.mode||'both';
+    $('encProv').value=r.provider||'tencent';
+    $('encDohUrl').value=r.doh_url||'';
+    encModeToggle();
+    $('encState').textContent='DoH '+(r.doh_on?'运行中':'未运行')+' · DoT '+(r.dot_on?'运行中':'未运行');
+  }
+  async function saveEncDns(){
+    const d={mode:$('encMode').value,provider:$('encProv').value,doh_url:$('encDohUrl').value.trim()};
+    const r=await write('set_encdns',d);
+    if(r.ok) loadEncDns();
   }
   // ===== WAN 端口映射（DNAT）=====
   async function loadPortFw(){

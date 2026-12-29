@@ -1,0 +1,14 @@
+#!/bin/sh
+# 首次启动固化 K2 加密 DNS 默认配置：DoH + DoT 双活（腾讯 DNSPod），
+# 面板「外网设置 → 加密 DNS」可随时切换协议/上游/关闭（只执行一次，不覆盖用户后续修改）。
+uci -q set panel.main.enc_dns_mode='both'
+uci -q set panel.main.enc_dns_provider='tencent'
+uci -q commit panel
+
+# https-dns-proxy 默认 START=80 晚于 dnsmasq(60)，提前到 45 保证冷启动顺序
+if [ -f /etc/init.d/https-dns-proxy ]; then
+  sed -i 's/^START=80$/START=45/' /etc/init.d/https-dns-proxy
+fi
+
+/usr/bin/k2-encdns-apply
+exit 0

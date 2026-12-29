@@ -179,6 +179,15 @@ EOLOG
         [ -n "$root_hash" ] && [ "$root_hash" != '' ] && pw_set=1
         send_json "{\"ok\":true,\"enable\":$ssh_on,\"port\":\"$port\",\"password_set\":$pw_set}"
         ;;
+      encdns)
+        mode=$(uci -q get panel.main.enc_dns_mode); mode=${mode:-both}
+        prov=$(uci -q get panel.main.enc_dns_provider); prov=${prov:-tencent}
+        doh_url=$(uci -q get panel.main.enc_dns_doh_url)
+        doh_on=0; dot_on=0
+        pidof https-dns-proxy >/dev/null 2>&1 && doh_on=1
+        pidof stubby >/dev/null 2>&1 && dot_on=1
+        send_json "{\"ok\":true,\"mode\":\"$(json_escape "$mode")\",\"provider\":\"$(json_escape "$prov")\",\"doh_url\":\"$(json_escape "$doh_url")\",\"doh_on\":$doh_on,\"dot_on\":$dot_on}"
+        ;;
       system)
         hn=$(uci -q get system.@system[0].hostname); hn=${hn:-NodeOS-K2}
         fw=$(cat /etc/k2-version 2>/dev/null); fw=${fw:-K2_v22.4}
@@ -280,6 +289,28 @@ EOLOG
     uci commit firewall
     /etc/init.d/firewall restart >/dev/null 2>&1
     send_json "{\"ok\":true,\"msg\":\"端口映射已保存\",\"id\":\"$id\"}"
+    ;;
+
+  set_encdns)
+    load_payload || { send_error '请求格式错误'; exit 0; }
+    mode=$(field mode); prov=$(field provider); doh_url=$(field doh_url)
+    case "$mode" in off|doh|dot|both) ;; *) send_error '加密 DNS 模式非法'; exit 0 ;; esac
+    case "$prov" in tencent|aliyun|cloudflare|adguard|custom) ;; *) send_error '上游非法'; exit 0 ;; esac
+    if [ "$prov" = custom ]; then
+      case "$doh_url" in
+        https://*)
+          printf '%s' "$doh_url" | grep -qE '^https://[A-Za-z0-9._/:?=&%-]+$' || { send_error 'DoH 地址含非法字符'; exit 0; }
+          [ ${#doh_url} -le 200 ] || { send_error 'DoH 地址过长'; exit 0; }
+          uci -q set panel.main.enc_dns_doh_url="$doh_url"
+          ;;
+        *) send_error '自定义 DoH 地址必须以 https:// 开头'; exit 0 ;;
+      esac
+    fi
+    uci -q set panel.main.enc_dns_mode="$mode"
+    uci -q set panel.main.enc_dns_provider="$prov"
+    uci -q commit panel
+    /usr/bin/k2-encdns-apply
+    send_json '{"ok":true,"msg":"加密 DNS 已保存"}'
     ;;
 
   set_lan)

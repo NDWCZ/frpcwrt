@@ -55,7 +55,8 @@ cp -a "$GITHUB_WORKSPACE/files/." files/
 # CGI、frpc 启动脚本与红灯状态监控必须有执行权限
 chmod 755 files/www/cgi-bin/*.sh
 chmod 755 files/etc/init.d/frpc files/etc/init.d/k2-frpc-led
-chmod 755 files/usr/bin/k2-frpc-led files/usr/bin/k2-frpc-fetch
+chmod 755 files/usr/bin/k2-frpc-led files/usr/bin/k2-frpc-fetch files/usr/bin/k2-encdns-apply
+chmod 755 files/etc/uci-defaults/99-k2-encdns
 chmod 755 files/etc/board.d/99-k2-leds
 chmod 755 files/etc/uci-defaults/99-k2-wifi-on 2>/dev/null || true
 chmod 644 files/etc/config/uhttpd files/etc/config/frpc files/etc/config/panel

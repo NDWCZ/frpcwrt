@@ -1,0 +1,113 @@
+#!/bin/sh
+# 统一应用 K2 加密 DNS（DoH via https-dns-proxy / DoT via stubby）
+# 被 99-k2-encdns（首次启动）与面板 CGI set_encdns 共用，保证两处逻辑一致。
+# 配置存在 panel.main 的 enc_dns_* 选项里；所有上游均带纯 IP bootstrap，
+# 避免开机时 DNS 尚未就绪导致加密 DNS 自己起不来（先有鸡还是先有蛋）。
+
+MODE=$(uci -q get panel.main.enc_dns_mode); MODE=${MODE:-both}
+PROV=$(uci -q get panel.main.enc_dns_provider); PROV=${PROV:-tencent}
+CUSTOM_DOH=$(uci -q get panel.main.enc_dns_doh_url)
+
+case "$PROV" in
+  tencent)
+    DOH='https://doh.pub/dns-query'; DOH_BOOT='119.29.29.29,223.5.5.5'
+    DOT_IP='119.29.29.29'; DOT_HOST='dns.pub' ;;
+  aliyun)
+    DOH='https://dns.alidns.com/dns-query'; DOH_BOOT='223.5.5.5,223.6.6.6'
+    DOT_IP='223.5.5.5'; DOT_HOST='dns.alidns.com' ;;
+  cloudflare)
+    DOH='https://cloudflare-dns.com/dns-query'; DOH_BOOT='1.1.1.1,1.0.0.1'
+    DOT_IP='1.1.1.1'; DOT_HOST='cloudflare-dns.com' ;;
+  adguard)
+    DOH='https://dns.adguard-dns.com/dns-query'; DOH_BOOT='94.140.14.14,94.140.15.15'
+    DOT_IP='94.140.14.14'; DOT_HOST='dns.adguard-dns.com' ;;
+  custom)
+    # 自定义模式仅支持 DoH（URL 已在 CGI 层校验），bootstrap 用纯 IP 阿里 DNS
+    DOH="$CUSTOM_DOH"; DOH_BOOT='223.5.5.5,223.6.6.6'
+    DOT_IP=''; DOT_HOST='' ;;
+  *) MODE=off ;;
+esac
+
+[ -n "$DOH" ] || MODE=off
+if { [ "$MODE" = dot ] || [ "$MODE" = both ]; } && [ -z "$DOT_IP" ]; then
+  MODE=doh
+fi
+
+# 1) https-dns-proxy (DoH)：update_dnsmasq_config 留空，由本脚本统一接管 dnsmasq，
+#    避免包的 hotplug 脚本与面板设置互相覆盖。
+{
+  echo "config main 'config'"
+  echo "	option update_dnsmasq_config ''"
+  echo "	option force_dns '0'"
+  echo
+  echo "config https-dns-proxy"
+  echo "	option bootstrap_dns '$DOH_BOOT'"
+  echo "	option resolver_url '$DOH'"
+  echo "	option listen_addr '127.0.0.1'"
+  echo "	option listen_port '5053'"
+  echo "	option user 'nobody'"
+  echo "	option group 'nogroup'"
+} > /etc/config/https-dns-proxy
+
+# 2) stubby (DoT)：用纯 IP + tls_auth_name（SNI 校验），不依赖系统 DNS 解析上游
+{
+  echo "config stubby 'global'"
+  echo "	option manual '0'"
+  echo "	option trigger 'wan'"
+  echo "	list dns_transport 'GETDNS_TRANSPORT_TLS'"
+  echo "	option tls_authentication '1'"
+  echo "	option tls_query_padding_blocksize '128'"
+  echo "	option appdata_dir '/var/lib/stubby'"
+  echo "	option edns_client_subnet_private '1'"
+  echo "	option idle_timeout '10000'"
+  echo "	option round_robin_upstreams '1'"
+  echo "	list listen_address '127.0.0.1@5453'"
+  echo
+  echo "config resolver"
+  echo "	option address '$DOT_IP'"
+  echo "	option tls_auth_name '$DOT_HOST'"
+} > /etc/config/stubby
+
+# 3) dnsmasq 上游：仅指向本机加密 DNS 端口；关闭时删掉 server/noresolv 恢复 WAN DNS
+uci -q delete dhcp.@dnsmasq[0].server
+case "$MODE" in
+  doh)
+    uci -q set dhcp.@dnsmasq[0].noresolv='1'
+    uci -q add_list dhcp.@dnsmasq[0].server='127.0.0.1#5053'
+    ;;
+  dot)
+    uci -q set dhcp.@dnsmasq[0].noresolv='1'
+    uci -q add_list dhcp.@dnsmasq[0].server='127.0.0.1#5453'
+    ;;
+  both)
+    uci -q set dhcp.@dnsmasq[0].noresolv='1'
+    uci -q add_list dhcp.@dnsmasq[0].server='127.0.0.1#5053'
+    uci -q add_list dhcp.@dnsmasq[0].server='127.0.0.1#5453'
+    ;;
+  *)
+    uci -q delete dhcp.@dnsmasq[0].noresolv
+    ;;
+esac
+uci commit dhcp
+
+# 4) 启停两个服务（都设为开机自启/不自启，避免重启后与面板设置不一致）
+for svc in https-dns-proxy stubby; do
+  [ -x "/etc/init.d/$svc" ] || continue
+  /etc/init.d/$svc stop >/dev/null 2>&1
+  /etc/init.d/$svc disable >/dev/null 2>&1
+done
+if [ "$MODE" = doh ] || [ "$MODE" = both ]; then
+  [ -x /etc/init.d/https-dns-proxy ] && {
+    /etc/init.d/https-dns-proxy enable >/dev/null 2>&1
+    /etc/init.d/https-dns-proxy start >/dev/null 2>&1
+  }
+fi
+if [ "$MODE" = dot ] || [ "$MODE" = both ]; then
+  [ -x /etc/init.d/stubby ] && {
+    /etc/init.d/stubby enable >/dev/null 2>&1
+    /etc/init.d/stubby start >/dev/null 2>&1
+  }
+fi
+
+/etc/init.d/dnsmasq restart >/dev/null 2>&1
+exit 0
