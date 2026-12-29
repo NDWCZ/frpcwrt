@@ -60,6 +60,20 @@ sed -i \
   include/target.mk
 
 # ---------------------------------------------------------------------------
+# 3.5) 4MB Flash 再抠 ~70KB：内核 LZMA 极限压缩 + 关掉 A5 用不到的内核特性
+#      （QoS 调度 / 高级路由 / 网桥 VLAN 过滤；fw3 + NAT/DNAT + VLAN 接口均不受影响）
+# ---------------------------------------------------------------------------
+sed -i 's/-lc1 -lp2 -pb2/-9 -lc3 -lp0 -pb0/' include/image-commands.mk
+for k in \
+  CONFIG_NET_SCHED CONFIG_NET_SCH_FQ_CODEL CONFIG_NET_CLS CONFIG_NET_CLS_IND \
+  CONFIG_NET_RX_BUSY_POLL CONFIG_BRIDGE_VLAN_FILTERING \
+  CONFIG_IP_ADVANCED_ROUTER CONFIG_IP_MULTIPLE_TABLES \
+  CONFIG_IP_MROUTE_MULTIPLE_TABLES CONFIG_IP_ROUTE_MULTIPATH \
+  CONFIG_IP_ROUTE_VERBOSE; do
+  sed -i "s/^${k}=y$/# ${k} is not set/" target/linux/generic/config-5.4
+done
+
+# ---------------------------------------------------------------------------
 # 4) 兜底：确保 LuCI 不被意外编进固件
 # ---------------------------------------------------------------------------
 sed -i 's/^CONFIG_PACKAGE_luci=y$/# CONFIG_PACKAGE_luci is not set/' .config 2>/dev/null || true

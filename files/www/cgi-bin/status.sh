@@ -182,11 +182,8 @@ AF=/tmp/panel_assoc.$$
 : > "$AF"
 for w in wlan0 wlan1; do
   [ -d "/sys/class/net/$w" ] || continue
-  _iw=$(iw dev "$w" info 2>/dev/null)
-  wssid=''
-  case "$_iw" in
-    *'ssid '*) wssid=${_iw#*ssid }; wssid=${wssid%%$'\n'*} ;;
-  esac
+  _iw=$(iwinfo "$w" info 2>/dev/null)
+  wssid=$(printf '%s\n' "$_iw" | sed -n 's/.*ESSID: "\(.*\)".*/\1/p' | head -1)
   [ -n "$wssid" ] || wssid="$w"
   # 频段：按网卡驱动名判断（newifi Y1：rt2800_wmac=内建 2.4G，mt76x2e=5G MT7612E）
   _dl=$(cd "/sys/class/net/$w/device/driver" 2>/dev/null && pwd -P)
@@ -196,8 +193,8 @@ for w in wlan0 wlan1; do
     *mt76x2*) wband='5G' ;;
     *) wband='' ;;
   esac
-  iw dev "$w" station dump 2>/dev/null | awk -v S="$wssid" -v B="$wband" '
-    /^Station / { print tolower($2) "|" S "|" B }
+  iwinfo "$w" assoclist 2>/dev/null | awk -v S="$wssid" -v B="$wband" '
+    /^[0-9a-fA-F][0-9a-fA-F]:/ { print tolower($1) "|" S "|" B }
   ' >> "$AF"
 done
 while IFS='|' read -r mac ssid wband; do
