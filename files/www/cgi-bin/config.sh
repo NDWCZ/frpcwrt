@@ -231,38 +231,19 @@ case "$action" in
 
   set_lan)
     load_payload || { send_error '请求格式错误'; exit 0; }
-    ip=$(field ip); mask=$(field mask); dhcp=$(field dhcp)
-    start=$(field start); end=$(field end)
-    valid_ip "$ip" && valid_ip "$mask" || { send_error 'LAN IP/掩码非法'; exit 0; }
+    ip=$(field ip); mask=$(field mask)
+    valid_ip "$ip" && valid_ip "$mask" || { send_error '管理 IP/掩码非法'; exit 0; }
     uci set network.lan.ipaddr="$ip"
     uci set network.lan.netmask="$mask"
-    if [ "$dhcp" = "1" ]; then
-      uci set dhcp.lan.ignore=0
-      # 地址池允许两种写法：纯数字（末位 octet，表单默认）或完整 IP
-      oct() {
-        local o="$1"
-        case "$o" in
-          *.*)
-            valid_ip "$o" || return 1
-            o=${o##*.}
-            ;;
-        esac
-        case "$o" in ''|*[!0-9]*) return 1 ;; esac
-        [ "$o" -ge 1 ] && [ "$o" -le 254 ] || return 1
-        printf '%s' "$o"
-      }
-      s=$(oct "$start") || { send_error '地址池起始非法（1-254 或完整 IP）'; exit 0; }
-      e=$(oct "$end")   || { send_error '地址池结束非法（1-254 或完整 IP）'; exit 0; }
-      [ "$e" -gt "$s" ] || { send_error '地址池范围非法（结束必须大于起始）'; exit 0; }
-      uci set dhcp.lan.start="$s"
-      uci set dhcp.lan.limit=$((e - s + 1))
-    else
-      uci set dhcp.lan.ignore=1
-    fi
+    # 桥接模式：本机绝不发 DHCP / RA / DHCPv6，地址一律由上级网络分配
+    uci -q set dhcp.lan.ignore=1
+    uci -q set dhcp.lan.ra=disabled
+    uci -q set dhcp.lan.dhcpv6=disabled
+    uci -q set dhcp.lan.ra_management=0
     uci commit network
     uci commit dhcp
-    # 先把响应送回浏览器再后台应用；否则改 IP/地址池时连接被立刻断开，前端收到报错
-    send_json '{"ok":true,"msg":"LAN 设置已保存，正在后台应用，若改了 IP 请用新地址访问"}'
+    # 先把响应送回浏览器再后台应用；否则改 IP 时连接被立刻断开，前端收到报错
+    send_json '{"ok":true,"msg":"管理 IP 已保存，正在后台应用，若改了 IP 请用新地址访问"}'
     (
       sleep 1
       /etc/init.d/network restart >/dev/null 2>&1

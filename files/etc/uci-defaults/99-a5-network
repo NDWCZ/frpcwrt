@@ -1,26 +1,81 @@
 #!/bin/sh
-# A5-V11 首次启动网络固化（只执行一次，之后面板里的修改不会被覆盖）：
-#   板载单网口 eth0.2 = WAN（DHCP）
-#   USB 网卡 eth1 + 2.4G WiFi = LAN（br-lan，192.168.8.250/24）
-#   DHCP 池 9 - 99（limit=91）
-#   主机名 NodeOS-A5
-uci -q set network.wan.device='eth0.2'
-uci -q set network.wan.proto='dhcp'
-uci -q set network.lan.ipaddr='192.168.8.250'
+# A5-V11 纯桥接模式（只做有线转换 + 管理入口，仅在首次启动执行一次）：
+#   br-lan = eth0（板载唯一网口）+ USB 网卡（热插拔加入）+ 2.4G WiFi
+#   管理 IP 192.168.9.251/24（可在面板「内网设置」修改）
+#   不跑 DHCP / RA / DHCPv6 / NAT；地址与 IPv6 RA 全部由上级网络透传
+#
+# 关键：rt305x 的 a5-v11 官方 board.d 把 switch0 设为 enable=false，
+#       板载口就是 eth0，没有 eth0.1/eth0.2 VLAN 子接口（旧版误把 eth0.2 当 WAN）。
+
+. /lib/functions.sh
+
+# 1) 删除路由模式遗留的 WAN 接口
+uci -q delete network.wan
+uci -q delete network.wan6
+
+# 2) br-lan 明确纳入板载 eth0；USB 网卡由 hotplug 动态追加
+BR_SEC=''
+find_br() {
+  [ "$(uci -q get "network.$1.name")" = "br-lan" ] && BR_SEC="$1"
+}
+config_load network
+config_foreach find_br device
+
+if [ -n "$BR_SEC" ]; then
+  uci -q delete "network.$BR_SEC.ports"
+  uci -q add_list "network.$BR_SEC.ports=eth0"
+  uci -q set "network.$BR_SEC.type=bridge"
+  uci -q set "network.$BR_SEC.name=br-lan"
+else
+  uci -q add network device
+  uci -q set network.@device[-1].name='br-lan'
+  uci -q set network.@device[-1].type='bridge'
+  uci -q add_list network.@device[-1].ports='eth0'
+fi
+
+uci -q set network.lan='interface'
+uci -q set network.lan.device='br-lan'
+uci -q set network.lan.proto='static'
+uci -q set network.lan.ipaddr='192.168.9.251'
 uci -q set network.lan.netmask='255.255.255.0'
-# USB 网卡插入后由 /etc/hotplug.d/net/99-a5-usb-lan 自动加入 br-lan；
-# 开机时已枚举的 USB 网卡也在这里补挂一次
+uci -q delete network.lan.ip6assign
+uci -q commit network
+
+# 3) 开机时已枚举的 USB 网卡补挂一次（eth0 不动，避免把板载口重复加入）
 for ifn in /sys/class/net/eth[1-9]; do
   [ -e "$ifn" ] || continue
   n=${ifn##*/}
   case "$n" in eth0*) continue ;; esac
-  brctl addif br-lan "$n" 2>/dev/null || true
+  ip link set "$n" master br-lan 2>/dev/null || brctl addif br-lan "$n" 2>/dev/null || true
+  ip link set "$n" up 2>/dev/null || true
 done
-uci -q commit network
 
-uci -q set dhcp.lan.start=9
-uci -q set dhcp.lan.limit=91
+# 4) 关掉本机 DHCP / RA / DHCPv6，让上级分配地址和 IPv6 透传
+uci -q set dhcp.lan.ignore='1'
+uci -q set dhcp.lan.ra='disabled'
+uci -q set dhcp.lan.dhcpv6='disabled'
+uci -q set dhcp.lan.ra_management='0'
 uci -q commit dhcp
+
+# 5) 防火墙：透传桥接流量全部放行；删除 WAN zone 与 DNAT 规则
+uci -q set firewall.@defaults[0].input='ACCEPT'
+uci -q set firewall.@defaults[0].output='ACCEPT'
+uci -q set firewall.@defaults[0].forward='ACCEPT'
+# 匿名段删除后索引会前移，每次重新扫描直到删净
+while :; do
+  s=''
+  for z in $(uci -q show firewall | sed -n 's/^firewall\.\([^.=]*\)=zone$/\1/p'); do
+    [ "$(uci -q get "firewall.$z.name")" = "wan" ] && { s="$z"; break; }
+  done
+  [ -n "$s" ] || break
+  uci -q delete "firewall.$s"
+done
+while :; do
+  s=$(uci -q show firewall | sed -n 's/^firewall\.\([^.=]*\)=redirect$/\1/p' | head -n1)
+  [ -n "$s" ] || break
+  uci -q delete "firewall.$s"
+done
+uci -q commit firewall
 
 uci -q set system.@system[0].hostname='NodeOS-A5'
 uci -q commit system

@@ -23,25 +23,15 @@ while read _k _v _u; do
   esac
 done < /proc/meminfo 2>/dev/null
 
-# --- WAN 地址：一次 ip -o addr + 单个 awk 同时解析 v4/v6 ---
-# 静态 IP 的坑：没插网线时 eth0.2 上仍挂着静态地址（内核配地址不看链路），
-# 只查 ip addr 会误报"有网络"。必须先校验物理链路 carrier=1（1=插线，0=断开）。
-wan_carrier=0
-read wan_carrier < /sys/class/net/eth0.2/carrier 2>/dev/null || wan_carrier=0
-case "$wan_carrier" in 1) ;; *) wan_carrier=0 ;; esac
-# pppoe-wan 由拨号建立，链路断开内核会拆掉接口，所以接口存在即视为链路通
-pppoe_up=0
-[ -d /sys/class/net/pppoe-wan ] && pppoe_up=1
-eval "$(ip -o addr show 2>/dev/null | awk -v c="$wan_carrier" -v p="$pppoe_up" '
-  $3=="inet" && $2=="eth0.2" && w4=="" && c==1 { split($4,a,"/"); w4=a[1] }
-  $3=="inet" && $2=="eth0" && w4f=="" && c==1 { split($4,a,"/"); w4f=a[1] }
-  $3=="inet6" && $2=="pppoe-wan" && w6=="" && p==1 && $4!~ /^fe80/ { split($4,a,"/"); w6=a[1] }
-  $3=="inet6" && $2=="eth0.2" && w6f=="" && c==1 && $4!~ /^fe80/ { split($4,a,"/"); w6f=a[1] }
-  END { printf "wan_ip=\"%s\"\nwan_ip6=\"%s\"\n", (w4!=""?w4:w4f), (w6!=""?w6:w6f) }')"
+# --- 桥接管理 IP：br-lan 上一次 ip -o addr + 单个 awk 同时解析 v4/v6 ---
+eval "$(ip -o addr show dev br-lan 2>/dev/null | awk '
+  $3=="inet" && w4=="" { split($4,a,"/"); w4=a[1] }
+  $3=="inet6" && w6=="" && $4!~ /^fe80/ { split($4,a,"/"); w6=a[1] }
+  END { printf "wan_ip=\"%s\"\nwan_ip6=\"%s\"\n", w4, w6 }')"
 [ -n "$wan_ip" ] || wan_ip='未获取'
 
-# --- 速率与累计流量：读 /proc/net/dev 与上次采样做差 ---
-DEV=eth0.2
+# --- 速率与累计流量：板载有线口 eth0，读 /proc/net/dev 与上次采样做差 ---
+DEV=eth0
 eval "$(awk -v d="$DEV:" '$1==d { printf "rx=%s\ntx=%s\n", $2, $10; exit }' /proc/net/dev 2>/dev/null)"
 [ -n "$rx" ] || rx=0
 [ -n "$tx" ] || tx=0
@@ -68,14 +58,8 @@ wan6_j=$(json_escape "$wan_ip6")
 # 设备系统时间：顶栏显示，同时用于直观确认 NTP 是否已对时
 sys_time=$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
 
-# --- 服务状态位：全是读文件/proc 的廉价查询（~0 fork），跟随快接口 1s 刷新 ---
+# --- 服务状态位：桥接模式本机不发 DHCP（dnsmasq 仅作本机 DNS 缓存） ---
 dhcp=off
-for _p in /var/run/dnsmasq/*.pid; do
-  [ -r "$_p" ] || continue
-  read _dpid < "$_p" 2>/dev/null
-  case "$_dpid" in ''|*[!0-9]*) continue ;; esac
-  [ -d "/proc/$_dpid" ] && { dhcp=on; break; }
-done
 wifi=off; [ -d /sys/class/net/wlan0 ] && wifi=on
 
 # ---------- 慢路径：m=slow 时才走以下重查询 ----------

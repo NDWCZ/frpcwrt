@@ -2,16 +2,15 @@
 # diy-part2.sh — 在 feeds 安装完成、.config 与 files/ 就位之后执行
 # 工作目录：openwrt 源码根目录；$GITHUB_WORKSPACE 指向仓库根目录
 # HAME A5-V11：OpenWrt 21.02 官方 profile unbranded_a5-v11，4MB Flash / 16MB RAM。
+# 纯桥接模式：板载 eth0 + USB 网卡 + 2.4G WiFi 同属 br-lan，管理 IP 192.168.9.251。
 
 set -e
 
 # ---------------------------------------------------------------------------
 # 1) 默认网络兜底（正式值由 files/etc/uci-defaults/99-a5-network 固化）
 # ---------------------------------------------------------------------------
-sed -i 's/192\.168\.1\.1/192.168.8.250/g' package/base-files/files/bin/config_generate
+sed -i 's/192\.168\.1\.1/192.168.9.251/g' package/base-files/files/bin/config_generate
 sed -i 's/OpenWrt/NodeOS-A5/g' package/base-files/files/bin/config_generate
-sed -i "s/\.start='100'/\.start='9'/g"   package/base-files/files/bin/config_generate
-sed -i "s/\.limit='150'/\.limit='91'/g"  package/base-files/files/bin/config_generate
 
 # ---------------------------------------------------------------------------
 # 2) 打包仓库里的 files/

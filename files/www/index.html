@@ -247,7 +247,7 @@
       <!-- App 横幅 -->
       <div class="banner">
         <div>
-          <div class="b-name">节点路由器</div>
+          <div class="b-name">有线桥接节点</div>
           <div class="b-sub" id="loginWanIp">获取中…</div>
         </div>
         <div class="b-status"><div class="n" id="loginWifi" style="font-size:15px">—</div><div class="l">无线状态</div></div>
@@ -315,7 +315,7 @@
       </div>
       <div>
         <div class="name">节点路由面板</div>
-        <div class="sub">LENOVO NEWIFI MINI</div>
+        <div class="sub">HAME A5-V11 · 桥接模式</div>
       </div>
     </div>
     <nav id="nav">
@@ -323,7 +323,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
         运行状态
       </button>
-      <button data-view="wan">
+      <button data-view="wan" style="display:none">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9S14.5 19.5 12 21c-2.5-1.5-3.5-4.5-3.5-9S9.5 5.5 12 3z"/></svg>
         外网设置
       </button>
@@ -383,7 +383,7 @@
       <div class="card" style="margin-top:18px">
         <h3>服务状态</h3>
         <div class="svc-row">
-          <span class="svc-label">外网</span>
+          <span class="svc-label">管理 IP</span>
           <span class="pill" id="statWan" style="display:none"></span>
           <span class="svc-info" id="statWanIp" style="font-family:ui-monospace,monospace"></span>
         </div>
@@ -479,17 +479,20 @@
     <!-- LAN -->
     <section class="view" id="view-lan" style="display:none">
       <div class="card">
-        <h3>IP 与 DHCP</h3>
+        <h3>管理 IP（透明桥接）</h3>
+        <p class="hint" style="margin:0 0 14px">板载网口、USB 网卡与 WiFi 处于同一透明桥；地址由上级网络分配，本机不提供 DHCP / RA。</p>
         <div class="grid">
-          <div class="field"><label>路由器 IP</label><input id="lanIp"></div>
+          <div class="field"><label>管理 IP</label><input id="lanIp"></div>
           <div class="field"><label>子网掩码</label><input id="lanMask"></div>
         </div>
-        <div class="field" style="margin-top:16px">
-          <label class="check-label"><input type="checkbox" id="lanDhcp" checked> 启用 DHCP 自动分配地址</label>
-        </div>
-        <div class="grid">
-          <div class="field"><label>地址池起始</label><input id="lanStart"></div>
-          <div class="field"><label>地址池结束</label><input id="lanEnd"></div>
+        <div style="display:none">
+          <div class="field" style="margin-top:16px">
+            <label class="check-label"><input type="checkbox" id="lanDhcp"> 启用 DHCP 自动分配地址</label>
+          </div>
+          <div class="grid">
+            <div class="field"><label>地址池起始</label><input id="lanStart"></div>
+            <div class="field"><label>地址池结束</label><input id="lanEnd"></div>
+          </div>
         </div>
         <div class="row">
           <button class="btn" onclick="saveLan()">保存并应用</button>

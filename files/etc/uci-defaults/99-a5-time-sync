@@ -4,13 +4,17 @@ uci -q set system.@system[0].timezone='CST-8'
 uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q commit system
 
-# sysntpd 提前到 S30：网络建立之后启动；NTP 服务器加纯 IP 223.5.5.5，
-# 避免开机 DNS 未就绪时 busybox ntpd 解析域名失败直接退出。
+# sysntpd 提前到 S30：网络建立之后启动；NTP 服务器全设纯 IP，
+# 避免开机 DNS 未就绪（或桥接下设备无 DNS）时 busybox ntpd 解析域名失败直接退出。
 if [ -f /etc/init.d/sysntpd ]; then
   sed -i 's/^START=98$/START=30/' /etc/init.d/sysntpd
   /etc/init.d/sysntpd disable
   /etc/init.d/sysntpd enable
 fi
+uci -q delete system.ntp.server
 uci -q add_list system.ntp.server='223.5.5.5'
+uci -q add_list system.ntp.server='203.107.6.88'
+uci -q add_list system.ntp.server='114.114.114.114'
+uci -q commit system
 
 exit 0
