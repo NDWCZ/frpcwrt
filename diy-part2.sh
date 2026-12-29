@@ -63,7 +63,10 @@ sed -i \
 # 3.5) 4MB Flash 再抠 ~70KB：内核 LZMA 极限压缩 + 关掉 A5 用不到的内核特性
 #      （QoS 调度 / 高级路由 / 网桥 VLAN 过滤；fw3 + NAT/DNAT + VLAN 接口均不受影响）
 # ---------------------------------------------------------------------------
-sed -i 's/-lc1 -lp2 -pb2/-9 -lc3 -lp0 -pb0/' include/image-commands.mk
+# LZMA 4.65 合法开关：-a1=极限压缩、-d24=16MB字典、-fb273、-lc3/-lp0/-pb0、-mfbt4
+sed -i 's/-lc1 -lp2 -pb2/-a1 -d24 -fb273 -lc3 -lp0 -pb0 -mfbt4/' include/image-commands.mk
+# kmod-cfg80211 默认强依赖 iw；A5 面板已改用 iwinfo，去掉 iw 省 ~84KB
+sed -i 's/DEPENDS+= +iw +wireless-regdb/DEPENDS+= +wireless-regdb/' package/kernel/mac80211/Makefile
 for k in \
   CONFIG_NET_SCHED CONFIG_NET_SCH_FQ_CODEL CONFIG_NET_CLS CONFIG_NET_CLS_IND \
   CONFIG_NET_RX_BUSY_POLL CONFIG_BRIDGE_VLAN_FILTERING \
