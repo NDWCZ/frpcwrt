@@ -46,6 +46,7 @@ fi
 #    ca-bundle/libustream-wolfssl/uclient-fetch/opkg：无 frpc、无 HTTPS 客户端、无在线装包
 #    ppp/ppp-mod-pppoe：板载口是 DHCP WAN，不需要 PPPoE
 #    ip6tables/kmod-ipt-offload：IPv6 主体保留，但不需要 IPv6 防火墙与软转发卸载
+#    odhcp6c/odhcpd-ipv6only：桥接模式由上级分配地址、透传 RA，本机不发 DHCPv6/RA
 # ---------------------------------------------------------------------------
 sed -i \
   -e '/^[[:space:]]*ca-bundle[[:space:]]*\\$/d' \
@@ -54,6 +55,8 @@ sed -i \
   -e '/^[[:space:]]*opkg[[:space:]]*\\$/d' \
   -e '/^[[:space:]]*ip6tables[[:space:]]*\\$/d' \
   -e '/^[[:space:]]*kmod-ipt-offload[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*odhcp6c[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*odhcpd-ipv6only[[:space:]]*\\$/d' \
   -e '/^[[:space:]]*ppp[[:space:]]*\\$/d' \
   -e '/^[[:space:]]*ppp-mod-pppoe$/d' \
   include/target.mk
