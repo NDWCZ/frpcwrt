@@ -5,13 +5,10 @@
 # 直接清空 feeds 可以避免 GitHub Actions 拉 feed 超时，并缩短编译时间。
 
 cat > feeds.conf.default <<'EOF'
-# 极简 K2 固件无需外部 feeds；所有需要的包都在 OpenWrt 主仓库中。
-# 若以后要加 luci 或第三方插件，取消下面任意一行注释即可恢复官方源：
-# src-git packages https://git.openwrt.org/feed/packages.git
-# src-git luci https://git.openwrt.org/feed/luci.git
-# src-git routing https://git.openwrt.org/feed/routing.git
-# src-git telephony https://git.openwrt.org/feed/telephony.git
+# 加密 DNS（https-dns-proxy / stubby）在 packages feed，必须保留；
+# 固定到 21.02.7 官方对应 commit，避免包版本漂移。其余 feed 不拉，缩短编译时间。
+src-git-full packages https://github.com/openwrt/packages.git^48242ee7a190db7740f7b9b3ef1debfa4d5857f6
 EOF
 
-echo '[diy-part1] feeds 已裁剪为极简模式（不拉外部源）'
+echo '[diy-part1] feeds 仅保留 packages（加密 DNS 所需）'
 cat feeds.conf.default

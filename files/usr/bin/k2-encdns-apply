@@ -33,6 +33,16 @@ if { [ "$MODE" = dot ] || [ "$MODE" = both ]; } && [ -z "$DOT_IP" ]; then
   MODE=doh
 fi
 
+# 守卫：包未装进固件时绝不把 dnsmasq 上游指向不存在的本地端口（否则全网 DNS 瘫痪）
+HDP_OK=0; [ -x /etc/init.d/https-dns-proxy ] && HDP_OK=1
+STUBBY_OK=0; [ -x /etc/init.d/stubby ] && STUBBY_OK=1
+if [ "$HDP_OK" = 0 ] && { [ "$MODE" = doh ] || [ "$MODE" = both ]; }; then
+  [ "$MODE" = doh ] && MODE=off || MODE=dot
+fi
+if [ "$STUBBY_OK" = 0 ] && { [ "$MODE" = dot ] || [ "$MODE" = both ]; }; then
+  [ "$MODE" = dot ] && MODE=off || MODE=doh
+fi
+
 # 1) https-dns-proxy (DoH)：update_dnsmasq_config 留空，由本脚本统一接管 dnsmasq，
 #    避免包的 hotplug 脚本与面板设置互相覆盖。
 {

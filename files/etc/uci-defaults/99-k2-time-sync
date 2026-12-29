@@ -17,5 +17,6 @@ fi
 # 域名服务器会直接退出，procd 重试几次后放弃 → 对时服务整个死掉（K2/Y1 实测）。
 # IP 服务器不依赖 DNS，ntpd 能活到网络就绪后正常同步。
 uci -q add_list system.ntp.server='223.5.5.5'
+uci -q commit system
 
 exit 0
