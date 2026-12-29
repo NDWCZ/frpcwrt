@@ -60,8 +60,8 @@ sed -i \
   include/target.mk
 
 # ---------------------------------------------------------------------------
-# 3.5) 4MB Flash 再抠 ~70KB：内核 LZMA 极限压缩 + 关掉 A5 用不到的内核特性
-#      （QoS 调度 / 高级路由 / 网桥 VLAN 过滤；fw3 + NAT/DNAT + VLAN 接口均不受影响）
+# 3.5) 4MB Flash 再抠：关掉 A5 用不到的内核特性（fw3 + NAT/DNAT + VLAN +
+#      IPv6 + USB CDC/存储 + WPA2/WPA3 混合均不受影响）
 # ---------------------------------------------------------------------------
 # 注意：保留 OpenWrt 原版 LZMA 内核压缩参数 -lc1 -lp2 -pb2；
 # 实测改 -lc3/-lp0/-pb0/-d24 后内核反而膨胀 ~66KB，恰好抵消 rootfs 瘦身。
@@ -72,7 +72,15 @@ for k in \
   CONFIG_NET_RX_BUSY_POLL CONFIG_BRIDGE_VLAN_FILTERING \
   CONFIG_IP_ADVANCED_ROUTER CONFIG_IP_MULTIPLE_TABLES \
   CONFIG_IP_MROUTE_MULTIPLE_TABLES CONFIG_IP_ROUTE_MULTIPATH \
-  CONFIG_IP_ROUTE_VERBOSE; do
+  CONFIG_IP_ROUTE_VERBOSE \
+  CONFIG_BRIDGE_IGMP_SNOOPING \
+  CONFIG_NET_IPGRE_BROADCAST CONFIG_NF_CONNTRACK_PROCFS \
+  CONFIG_NF_TABLES_ARP CONFIG_NF_TABLES_BRIDGE CONFIG_NF_TABLES_INET \
+  CONFIG_NF_TABLES_IPV4 CONFIG_NF_TABLES_IPV6 CONFIG_NF_TABLES_NETDEV \
+  CONFIG_LEDS_TRIGGER_DEFAULT_ON CONFIG_LEDS_TRIGGER_HEARTBEAT \
+  CONFIG_LEDS_TRIGGER_NETDEV CONFIG_LEDS_TRIGGER_TIMER \
+  CONFIG_INPUT_MISC CONFIG_USB_SERIAL_GENERIC CONFIG_USB_SERIAL_SAFE_PADDED \
+  CONFIG_USB_VIDEO_CLASS_INPUT_EVDEV; do
   sed -i "s/^${k}=y$/# ${k} is not set/" target/linux/generic/config-5.4
 done
 
