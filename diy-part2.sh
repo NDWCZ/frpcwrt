@@ -42,7 +42,25 @@ if [ -n "$ROOT_HASH" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 3) 兜底：确保 LuCI 不被意外编进固件
+# 3) 4MB Flash 裁剪：DEFAULT_PACKAGES 强制带入但 A5 用不到的包
+#    （.config 里注释会被 make defconfig 重新打开，必须在 include/target.mk 里摘掉）
+#    ca-bundle/libustream-wolfssl/uclient-fetch/opkg：无 frpc、无 HTTPS 客户端、无在线装包
+#    ppp/ppp-mod-pppoe：板载口是 DHCP WAN，不需要 PPPoE
+#    ip6tables/kmod-ipt-offload：IPv6 主体保留，但不需要 IPv6 防火墙与软转发卸载
+# ---------------------------------------------------------------------------
+sed -i \
+  -e '/^[[:space:]]*ca-bundle[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*libustream-wolfssl[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*uclient-fetch[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*opkg[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*ip6tables[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*kmod-ipt-offload[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*ppp[[:space:]]*\\$/d' \
+  -e '/^[[:space:]]*ppp-mod-pppoe$/d' \
+  include/target.mk
+
+# ---------------------------------------------------------------------------
+# 4) 兜底：确保 LuCI 不被意外编进固件
 # ---------------------------------------------------------------------------
 sed -i 's/^CONFIG_PACKAGE_luci=y$/# CONFIG_PACKAGE_luci is not set/' .config 2>/dev/null || true
 
